@@ -67,8 +67,11 @@ O modo com IA liga sozinho quando encontra uma credencial:
 ```bash
 brew install anthropics/tap/ant   # CLI da Anthropic (macOS)
 ant auth login                    # login pelo navegador numa conta do Claude Console
-# ou: export ANTHROPIC_API_KEY=...   (chave criada em platform.claude.com)
 ```
+
+Ou, com uma chave de API criada em https://platform.claude.com/settings/keys,
+copie `.env.exemplo` para `.env` e preencha `ANTHROPIC_API_KEY`. O `.env` fica
+só na sua máquina (o git o ignora) e é lido pelo Django ao iniciar.
 
 - `STI_LLM=0` força o modo clássico; `STI_LLM=1` força o modo com IA.
 - `STI_LLM_MODELO` troca o modelo (padrão `claude-opus-5-5`).
@@ -130,8 +133,8 @@ indicação da licença [CC BY-SA 4.0](https://creativecommons.org/licenses/by-s
 
 ## Autores
 
-Geraldo Tomaz Antonio da Silva, Kaio Sergio Corrêa
-da Silva, Marcelo Gonçalves Davis e Thiago Sales da Silva. Veja [AUTHORS.md](AUTHORS.md).
+Geraldo Tomaz Antonio da Silva, Kaio Sergio Corrêa da Silva, Marcelo Gonçalves
+Davis e Thiago Sales da Silva. Veja [AUTHORS.md](AUTHORS.md).
 
 ## Licença
 

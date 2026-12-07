@@ -6,6 +6,21 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+
+def _carregar_env(arquivo):
+    """Lê variáveis de um .env local (KEY=valor). Variáveis já definidas têm prioridade."""
+    if not arquivo.is_file():
+        return
+    for linha in arquivo.read_text().splitlines():
+        linha = linha.strip()
+        if not linha or linha.startswith("#") or "=" not in linha:
+            continue
+        chave, valor = linha.removeprefix("export ").split("=", 1)
+        os.environ.setdefault(chave.strip(), valor.strip().strip("\"'"))
+
+
+_carregar_env(BASE_DIR / ".env")
+
 # Em produção defina DJANGO_SECRET_KEY, DJANGO_DEBUG=0 e DJANGO_ALLOWED_HOSTS.
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-inseguro-troque-em-producao")
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
