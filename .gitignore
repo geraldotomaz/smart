@@ -17,3 +17,9 @@ venv/
 
 # Código de terceiros sem licença confirmada (não usado pelo projeto)
 tutorinteligente/agentes/gsearch.py
+
+# Evals: saídas geradas (o relatório é reconstruído a partir dos resultados)
+.claude/hillclimb/**/traces/
+.claude/hillclimb/**/report.html
+.claude/hillclimb/**/state.json
+.claude/hillclimb/**/trajectory/

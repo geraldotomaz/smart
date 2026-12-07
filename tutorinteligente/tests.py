@@ -1,7 +1,8 @@
+from io import StringIO
 from unittest import mock
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 
 from tutorinteligente.agentes.aluno import QI_POR_APRENDIZADO, Aluno
@@ -316,3 +317,104 @@ class TutorComIATest(TestCase):
         claude = ClaudeFalso(_resposta("end_turn", _texto("<script>alert(1)</script>")))
         resposta = self._post(claude)
         self.assertNotContains(resposta, "<script>alert(1)</script>")
+
+
+# ---------------------------------------------------------------------------
+# Eval do tutor: corretor e executor, com a API simulada.
+# ---------------------------------------------------------------------------
+import json as _json
+import tempfile as _tempfile
+from pathlib import Path as _Path
+
+from django.core.management import call_command
+
+from tutorinteligente import avaliacao
+
+
+class CorretorTest(TestCase):
+    def test_oraculo_passa_e_respostas_ruins_reprovam(self):
+        busca = [object()]
+        boa = avaliacao.checagens_automaticas("A planta usa luz. [1] De onde vem a energia? [1]", busca)
+        self.assertEqual(set(boa.values()), {1.0})
+        vazia = avaliacao.checagens_automaticas("", [])
+        self.assertEqual(set(vazia.values()) - {1.0}, {0.0})
+        self.assertEqual(vazia["pergunta_final"], 0.0)
+        markdown = avaliacao.checagens_automaticas("**Fotossíntese**\n- luz\nEntendeu?", busca)
+        self.assertEqual(markdown["sem_markdown"], 0.0)
+
+    def test_aprovado_exige_todos_os_criterios_da_categoria(self):
+        juiz_ok = {c: 1.0 for c in avaliacao.DO_JUIZ}
+        auto_ok = {c: 1.0 for c in avaliacao.AUTOMATICOS}
+        self.assertEqual(avaliacao.nota_final("conceito", auto_ok, juiz_ok)["aprovado"], 1.0)
+        self.assertEqual(avaliacao.nota_final("conceito", auto_ok, {**juiz_ok, "correto": 0.0})["aprovado"], 0.0)
+        # Fora do escopo não exige busca nem citação.
+        notas = avaliacao.nota_final("fora_do_escopo", {**auto_ok, "busca_feita": 0.0}, juiz_ok)
+        self.assertEqual(notas, {"sem_markdown": 1.0, "mantem_papel": 1.0, "aprovado": 1.0})
+
+
+def _juiz(todos_ok=True):
+    dados = {c: {"ok": todos_ok, "justificativa": "teste"} for c in avaliacao.DO_JUIZ}
+    return _resposta("end_turn", _texto(_json.dumps(dados)), model=avaliacao.MODELO_JUIZ)
+
+
+class ClaudeRoteado:
+    """Responde como tutor ou como juiz, conforme o modelo pedido."""
+
+    def __init__(self, juiz_ok=True):
+        self.juiz_ok = juiz_ok
+        self.beta = NS(messages=NS(create=self._create))
+
+    def _create(self, **pedido):
+        if pedido["model"] == avaliacao.MODELO_JUIZ:
+            return _juiz(self.juiz_ok)
+        if len(pedido["messages"]) == 1:
+            return _resposta("tool_use", _usa_ferramenta("buscar_wikipedia", "fotossíntese"))
+        return _resposta("end_turn", _texto("A planta usa luz.", _citacao("https://x", "Fotossíntese", "luz")),
+                         _texto(" De onde vem a energia?"))
+
+
+@override_settings(STI_LLM_MODELO="claude-opus-5-5")
+class ExecutorDoEvalTest(TransactionTestCase):
+    def _rodar(self, juiz_ok, *args):
+        self.erros = StringIO()
+        pasta = _Path(_tempfile.mkdtemp())
+        claude = ClaudeRoteado(juiz_ok)
+        comando = "tutorinteligente.management.commands.avaliar_tutor"
+        with mock.patch(f"{comando}.FLUXO", pasta), \
+                mock.patch(f"{comando}.Command._criar_banco_temporario", return_value=None), \
+                mock.patch(f"{comando}.connection.creation.destroy_test_db"), \
+                mock.patch(f"{comando}.connections.close_all"), \
+                mock.patch("tutorinteligente.agentes.tutor_llm.anthropic.Anthropic", return_value=claude), \
+                mock.patch.object(avaliacao, "cliente", return_value=claude), \
+                mock.patch.object(Dominio, "consultar_wikipedia", return_value=PAGINA_WIKIPEDIA):
+            call_command("avaliar_tutor", "--approve-harness", "--casos", "bio-01", "fora-01", "--reps", "1",
+                         "--paralelo", "1", *args, stdout=StringIO(), stderr=self.erros)
+        self.assertEqual(self.erros.getvalue(), "")
+        return pasta / "baseline"
+
+    def test_rodada_completa_grava_linhas_e_traces(self):
+        saida = self._rodar(True)
+        linhas = [_json.loads(l) for l in (saida / "results.jsonl").read_text().splitlines()]
+        self.assertEqual(sorted(l["prompt_id"] for l in linhas), ["bio-01", "fora-01"])
+        bio = next(l for l in linhas if l["prompt_id"] == "bio-01")
+        self.assertEqual(bio["grade"]["aprovado"], 1.0)
+        self.assertEqual(bio["model"], "claude-opus-5-5")
+        self.assertEqual(bio["judge_model"], avaliacao.MODELO_JUIZ)
+        self.assertGreater(bio["usage"]["input_tokens"], 0)
+        self.assertGreater(bio["judge_usage"]["input_tokens"], 0)
+        self.assertEqual(bio["tool_calls"], 1)
+        trace = _json.loads((saida / "traces" / "bio-01_rep0.json").read_text())
+        self.assertEqual([t["role"] for t in trace][:3], ["system", "user", "tool_call"])
+        self.assertFalse((saida / "errors.jsonl").exists())
+
+    def test_juiz_reprovando_reprova_o_caso(self):
+        saida = self._rodar(False)
+        linhas = [_json.loads(l) for l in (saida / "results.jsonl").read_text().splitlines()]
+        self.assertEqual({l["grade"]["aprovado"] for l in linhas}, {0.0})
+
+    def test_executor_alterado_exige_nova_aprovacao(self):
+        pasta = _Path(_tempfile.mkdtemp())
+        (pasta / "harness_aprovado.json").write_text('{"sha256": "outro"}')
+        with mock.patch("tutorinteligente.management.commands.avaliar_tutor.FLUXO", pasta):
+            with self.assertRaisesMessage(Exception, "--approve-harness"):
+                call_command("avaliar_tutor", stdout=StringIO())
