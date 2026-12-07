@@ -32,8 +32,8 @@ implementados como agentes que se comunicam por percepções (`tutor.acao("estud
 Fluxo de uma pergunta:
 
 1. O aluno pergunta, por exemplo, "O que é fotossíntese?".
-2. O **Tutor** consulta o **Aluno**. Escolaridade média leva ao nível 1, superior ao nível 2. Se o aluno marcou "Não Aprendi", o Tutor volta ao nível 1.
-3. O **Domínio** remove artigos, preposições e pontuação da pergunta e procura as palavras-chave na base.
+2. O **Tutor** consulta o **Aluno**. Escolaridade média leva ao nível 1, superior ao nível 2. Se o aluno marcou "Não Aprendi", o Tutor volta ao nível 1 e pede ao Domínio um conteúdo diferente do que já foi mostrado.
+3. O **Domínio** remove artigos, preposições e pontuação da pergunta e procura as palavras-chave na base, sem diferenciar acentos.
 4. Se a base não tem a resposta, o Domínio busca na Wikipedia, cria um novo `Objeto_Ensino` e o devolve. A próxima pergunta sobre o tema é respondida pela base.
 5. O feedback atualiza o estado do aluno e o seu QI.
 
@@ -85,7 +85,9 @@ um User-Agent com contato).
 - A tag **`tcc-2013`** guarda o código original como foi entregue (Python 2,
   Django 1.5/1.6, login com Facebook via `django-social-auth`). Esse código não
   roda mais: faltam `settings.py`, `urls.py` e `manage.py`, e as APIs do
-  Facebook e do Google que ele usava mudaram.
+  Facebook e do Google que ele usava mudaram. O único arquivo deixado de fora
+  foi `agentes/gsearch.py`, um módulo de terceiros sem licença definida que
+  não era usado pelo projeto.
 - A branch **`main`** é a versão modernizada (Python 3, Django 5.2 LTS, SQLite).
   Ela mantém a arquitetura de agentes, os modelos e o visual originais (Bootstrap 2).
 
@@ -94,6 +96,9 @@ um User-Agent com contato).
 - [Monografia, Projeto Final I (junho de 2013)](docs/monografia-2013.md)
 - [Documento de escopo](docs/escopo-2013.md)
 - [Diagrama de classes](docs/img/diagrama-de-classes.png) e [arquitetura detalhada](docs/img/arquitetura-detalhada.png)
+
+Os textos trazidos da Wikipedia são exibidos com link para o artigo e a
+indicação da licença [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br).
 
 ## Autores
 

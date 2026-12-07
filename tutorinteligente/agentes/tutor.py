@@ -13,7 +13,7 @@ class Tutor:
         self.aluno = aluno or Aluno()
         self.dominio = dominio or Dominio()
 
-    def acao(self, percepcao, usuario, pergunta=None):
+    def acao(self, percepcao, usuario, pergunta=None, objetos_vistos=()):
         if percepcao == "estudante_entrou":
             return self.aluno.acao("informar_dados_estudante", usuario)
 
@@ -24,8 +24,9 @@ class Tutor:
             return self.aluno.acao("registrar_aprendizado", usuario)
 
         if percepcao == "estudante_nao_aprendeu":
+            # Apresenta outro conteúdo, mais simples, no lugar do que o aluno não entendeu.
             self.aluno.acao("registrar_nao_aprendizado", usuario)
-            return self.responder_pergunta_estudante(pergunta, usuario)
+            return self.responder_pergunta_estudante(pergunta, usuario, excluir=objetos_vistos)
 
         raise ValueError(f"Percepção desconhecida: {percepcao}")
 
@@ -37,8 +38,8 @@ class Tutor:
             return 1
         return NIVEL_POR_ESCOLARIDADE.get(estudante.escolaridade, 1)
 
-    def responder_pergunta_estudante(self, pergunta, usuario):
+    def responder_pergunta_estudante(self, pergunta, usuario, excluir=()):
         if not pergunta or not pergunta.strip():
             return []
         nivel = self.selecionar_nivel(usuario)
-        return self.dominio.acao("enviar_objeto_ensino", pergunta, nivel)
+        return self.dominio.acao("enviar_objeto_ensino", pergunta, nivel, excluir=excluir)

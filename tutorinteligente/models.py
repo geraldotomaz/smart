@@ -1,5 +1,13 @@
+import unicodedata
+
 from django.conf import settings
 from django.db import models
+
+
+def normalizar(texto):
+    """Minúsculas e sem acentos, para comparar palavras-chave."""
+    texto = unicodedata.normalize("NFKD", texto.lower())
+    return "".join(c for c in texto if not unicodedata.combining(c))
 
 
 class Estudante_Estado(models.Model):
@@ -75,3 +83,7 @@ class Objeto_Ensino(models.Model):
 
     def __str__(self):
         return self.titulo
+
+    def save(self, *args, **kwargs):
+        self.tags = normalizar(self.tags)
+        super().save(*args, **kwargs)

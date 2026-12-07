@@ -48,7 +48,9 @@
             {% endif %}
 
             {% if item.fonte %}
-              <p><small>Fonte: <a href="{{ item.fonte }}" target="_blank" rel="noopener">{{ item.fonte }}</a></small></p>
+              <p><small>Fonte: <a href="{{ item.fonte }}" target="_blank" rel="noopener">{{ item.fonte }}</a>
+                {% if "wikipedia.org" in item.fonte %}(texto da Wikipedia, licença <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br" target="_blank" rel="noopener">CC BY-SA 4.0</a>){% endif %}
+              </small></p>
             {% endif %}
 
             <div class="row" style="text-align: center; margin-top: 20px; margin-bottom: 40px;">
@@ -62,6 +64,8 @@
                 <form action="{% url 'nao_aprendi' %}" method="post" style="display:inline-block; margin: 0 20px;">
                   {% csrf_token %}
                   <input type="hidden" name="pergunta" value="{{ pergunta }}">
+                  {% for id in objetos_vistos %}<input type="hidden" name="objeto_visto" value="{{ id }}">{% endfor %}
+                  {% for objeto in resposta %}<input type="hidden" name="objeto_visto" value="{{ objeto.id }}">{% endfor %}
                   <button type="submit" class="feedback">
                     <img src="{% static 'img/nao-aprendi-icon.png' %}" height="25" width="25" alt=""><h6>Não Aprendi</h6>
                   </button>
@@ -70,7 +74,7 @@
             </div>
           {% empty %}
             {% if pergunta %}
-              <div class="alert">Não encontrei conteúdo sobre "{{ pergunta }}". Tente usar outras palavras.</div>
+              <div class="alert">Não encontrei {% if objetos_vistos %}outro {% endif %}conteúdo sobre "{{ pergunta }}". Tente usar outras palavras.</div>
             {% endif %}
           {% endfor %}
         </div>

@@ -8,4 +8,4 @@ da Universidade Estácio de Sá, Rio de Janeiro, 2013.
 - Marcelo Gonçalves Davis
 - Thiago Sales da Silva
 
-Orientação: Profa. Patrícia Fiuza (disciplina Projeto Final I).
+Trabalho submetido à Profa. Patrícia Fiuza na disciplina Projeto Final I.

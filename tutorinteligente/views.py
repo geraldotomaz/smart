@@ -36,8 +36,10 @@ def aprendi(request):
 def nao_aprendi(request):
     tutor = Tutor()
     pergunta = request.POST.get("pergunta", "").strip()
-    resposta = tutor.acao("estudante_nao_aprendeu", request.user, pergunta)
-    messages.info(request, "Sem problema! Veja uma explicação mais simples.")
+    vistos = [int(i) for i in request.POST.getlist("objeto_visto") if i.isdigit()]
+    resposta = tutor.acao("estudante_nao_aprendeu", request.user, pergunta, objetos_vistos=vistos)
+    if resposta:
+        messages.info(request, "Sem problema! Vamos tentar outra explicação.")
     return render(
         request,
         "index.html",
@@ -45,6 +47,7 @@ def nao_aprendi(request):
             "dados_estudante": tutor.acao("estudante_entrou", request.user),
             "pergunta": pergunta,
             "resposta": resposta,
+            "objetos_vistos": vistos,
         },
     )
 

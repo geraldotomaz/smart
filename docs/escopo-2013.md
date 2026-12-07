@@ -1,4 +1,5 @@
-> Documento de escopo original (2013), convertido de PDF para Markdown. Texto mantido como escrito.
+> Documento de escopo original (2013), convertido de PDF para Markdown. O conteúdo foi mantido;
+> apenas a formatação e alguns erros de digitação foram corrigidos.
 
 # Escopo - Sistema Tutor Inteligente (STI)
 

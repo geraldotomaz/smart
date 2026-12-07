@@ -9,7 +9,6 @@ raspava os resultados do Google; a API da Wikipedia é estável e permite esse u
 import json
 import logging
 import re
-import unicodedata
 from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -17,7 +16,7 @@ from urllib.request import Request, urlopen
 from django.conf import settings
 from django.db.models import Q
 
-from tutorinteligente.models import Objeto_Ensino
+from tutorinteligente.models import Objeto_Ensino, normalizar
 
 logger = logging.getLogger(__name__)
 
@@ -39,11 +38,6 @@ TAMANHO_CONTEUDO = {1: 2500, 2: 8000}
 MAX_RESULTADOS = 3
 
 
-def normalizar(texto):
-    texto = unicodedata.normalize("NFKD", texto.lower())
-    return "".join(c for c in texto if not unicodedata.combining(c))
-
-
 def palavras_chave(pergunta):
     """Extrai as palavras relevantes da pergunta, sem stopwords e pontuação."""
     stop = {normalizar(p) for p in STOPWORDS}
@@ -52,26 +46,29 @@ def palavras_chave(pergunta):
 
 
 class Dominio:
-    def acao(self, percepcao, pergunta, nivel_objeto_ensino):
+    def acao(self, percepcao, pergunta, nivel_objeto_ensino, excluir=()):
+        """excluir: ids de objetos que o aluno já viu e não entendeu."""
         if percepcao == "enviar_objeto_ensino":
-            return self.procurar_objeto_ensino(pergunta, nivel_objeto_ensino)
+            return self.procurar_objeto_ensino(pergunta, nivel_objeto_ensino, excluir)
         raise ValueError(f"Percepção desconhecida: {percepcao}")
 
-    def procurar_objeto_ensino(self, pergunta, nivel):
-        objetos = self.buscar_na_base(pergunta, nivel)
+    def procurar_objeto_ensino(self, pergunta, nivel, excluir=()):
+        objetos = self.buscar_na_base(pergunta, nivel, excluir)
         if objetos:
             return objetos
-        objeto = self.buscar_na_web(pergunta, nivel)
+        objeto = self.buscar_na_web(pergunta, nivel, excluir)
         return [objeto] if objeto else []
 
-    def buscar_na_base(self, pergunta, nivel):
+    def buscar_na_base(self, pergunta, nivel, excluir=()):
         termos = palavras_chave(pergunta)
         if not termos:
             return []
+        # As tags são salvas sem acento (ver Objeto_Ensino.save), então
+        # "fotossintese" encontra "fotossíntese".
         filtro = Q()
         for termo in termos:
-            filtro |= Q(tags__icontains=termo) | Q(titulo__icontains=termo)
-        candidatos = Objeto_Ensino.objects.filter(filtro, nivel=nivel)
+            filtro |= Q(tags__icontains=normalizar(termo)) | Q(titulo__icontains=termo)
+        candidatos = Objeto_Ensino.objects.filter(filtro, nivel=nivel).exclude(id__in=excluir)
 
         def relevancia(objeto):
             texto = normalizar(f"{objeto.titulo} {objeto.tags}")
@@ -84,10 +81,11 @@ class Dominio:
         )
         return ranqueados[:MAX_RESULTADOS]
 
-    def buscar_na_web(self, pergunta, nivel):
+    def buscar_na_web(self, pergunta, nivel, excluir=()):
         termos = palavras_chave(pergunta)
         consulta = " ".join(termos) or pergunta
-        pagina = self.consultar_wikipedia(consulta)
+        fontes_vistas = set(Objeto_Ensino.objects.filter(id__in=excluir).values_list("fonte", flat=True))
+        pagina = self.consultar_wikipedia(consulta, ignorar=fontes_vistas)
         if not pagina or not pagina.get("extract"):
             return None
 
@@ -103,7 +101,7 @@ class Dominio:
         existente = Objeto_Ensino.objects.filter(fonte=url, nivel=nivel).first() if url else None
         if existente:
             # O artigo já estava na base com outras palavras-chave: amplia as tags.
-            novas = [t for t in termos if normalizar(t) not in normalizar(existente.tags)]
+            novas = [t for t in termos if normalizar(t) not in existente.tags]
             if novas:
                 existente.tags = f"{existente.tags} {' '.join(novas)}".strip()
                 existente.save(update_fields=["tags"])
@@ -118,26 +116,39 @@ class Dominio:
             fonte=url,
         )
 
-    def consultar_wikipedia(self, consulta):
-        parametros = {
-            "action": "query",
-            "format": "json",
-            "formatversion": "2",
-            "generator": "search",
-            "gsrsearch": consulta,
-            "gsrlimit": "1",
-            "prop": "extracts|info",
-            "inprop": "url",
-            "explaintext": "1",
-            "redirects": "1",
-        }
+    def consultar_wikipedia(self, consulta, ignorar=()):
+        """Devolve o artigo mais relevante (com texto) cuja URL não está em `ignorar`.
+
+        A API só entrega o texto completo de um artigo por vez, então primeiro
+        listamos os candidatos e depois baixamos o texto do escolhido.
+        """
+        busca = self._chamar_api(
+            {
+                "generator": "search",
+                "gsrsearch": consulta,
+                "gsrlimit": "5",
+                "prop": "info",
+                "inprop": "url",
+            }
+        )
+        candidatos = sorted(busca.get("query", {}).get("pages", []), key=lambda p: p.get("index", 0))
+        escolhido = next((p for p in candidatos if p.get("fullurl") not in ignorar), None)
+        if escolhido is None:
+            return None
+        texto = self._chamar_api(
+            {"pageids": str(escolhido["pageid"]), "prop": "extracts", "explaintext": "1"}
+        )
+        paginas = texto.get("query", {}).get("pages", [])
+        escolhido["extract"] = paginas[0].get("extract", "") if paginas else ""
+        return escolhido
+
+    def _chamar_api(self, parametros):
+        parametros = {"action": "query", "format": "json", "formatversion": "2", **parametros}
         url = f"{settings.STI_WIKIPEDIA_API}?{urlencode(parametros)}"
         requisicao = Request(url, headers={"User-Agent": settings.STI_USER_AGENT})
         try:
             with urlopen(requisicao, timeout=settings.STI_TIMEOUT) as resposta:
-                dados = json.load(resposta)
+                return json.load(resposta)
         except (URLError, TimeoutError, ValueError) as erro:
-            logger.warning("Falha ao consultar a Wikipedia (%s): %s", consulta, erro)
-            return None
-        paginas = dados.get("query", {}).get("pages", [])
-        return paginas[0] if paginas else None
+            logger.warning("Falha ao consultar a Wikipedia (%s): %s", parametros, erro)
+            return {}
