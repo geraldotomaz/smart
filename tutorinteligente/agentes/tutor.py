@@ -17,6 +17,9 @@ from tutorinteligente.models import Estudante, Estudante_Estado
 
 logger = logging.getLogger(__name__)
 
+# Quantas trocas anteriores da conversa o tutor recebe como histórico.
+TROCAS_NO_HISTORICO = 6
+
 # Regra pedagógica: escolaridade do aluno -> nível do objeto de ensino.
 NIVEL_POR_ESCOLARIDADE = {Estudante.MEDIO: 1, Estudante.SUPERIOR: 2}
 
@@ -32,8 +35,12 @@ class Tutor:
         self.erro_ia = None
         self.trechos = []  # modo clássico: páginas dos materiais do aluno
         self.interacao = None  # registro desta pergunta no histórico do aluno
+        self.conversa = None  # chat: as trocas anteriores vão ao tutor como histórico
+        self.ao_evento = None  # chat: recebe o texto aos poucos (streaming)
 
-    def acao(self, percepcao, usuario, pergunta=None, objetos_vistos=(), interacao=None, qi=None):
+    def acao(self, percepcao, usuario, pergunta=None, objetos_vistos=(), interacao=None, qi=None,
+             conversa=None, ao_evento=None):
+        self.conversa, self.ao_evento = conversa, ao_evento
         if percepcao == "estudante_entrou":
             return self.aluno.acao("informar_dados_estudante", usuario)
 
@@ -75,8 +82,32 @@ class Tutor:
             dados["explicacao"] = resposta.explicacao
             dados["fontes_texto"] = textos_das_fontes(resposta.mensagens)[:30000]
         dados["conceito"] = self._conceito(pergunta, resposta)
+        dados["conversa"] = self.conversa
+        dados["detalhes"] = self._detalhes(resposta)
         self.interacao = self.aluno.acao("registrar_interacao", usuario, **dados)
         return resposta
+
+    def _detalhes(self, resposta):
+        """O necessário para mostrar esta resposta de novo no chat."""
+        if self.usou_ia:
+            return {
+                "fontes": [{"numero": f.numero, "titulo": f.titulo, "url": f.url, "eh_material": f.eh_material}
+                           for f in resposta.fontes],
+                "buscas": [{"rotulo": b.rotulo, "consulta": b.consulta, "resultados": b.resultados}
+                           for b in resposta.buscas],
+                "materiais_no_contexto": resposta.materiais_no_contexto,
+                "recusada": resposta.recusada,
+            }
+        objetos = [o.id for o in resposta] if isinstance(resposta, (list, tuple)) else []
+        return {"objetos": objetos, "trechos": self.trechos}
+
+    def _historico(self):
+        if self.conversa is None:
+            return []
+        anteriores = (self.conversa.turnos.filter(com_ia=True).exclude(explicacao="")
+                      .order_by("-criado_em")[:TROCAS_NO_HISTORICO])
+        return [(t.pergunta, t.explicacao) for t in reversed(anteriores)
+                if not t.detalhes.get("recusada")]
 
     def _conceito(self, pergunta, resposta):
         """Com IA, o classificador identifica o conceito e propõe pré-requisitos; sem IA, o grafo atual."""
@@ -104,6 +135,7 @@ class Tutor:
                 resposta = tutor_llm.responder(
                     estudante, pergunta, nivel, nao_entendeu=nao_entendeu,
                     memoria=conceitos.resumo_da_memoria(estudante), explicacao_anterior=explicacao_anterior,
+                    historico=self._historico(), ao_evento=self.ao_evento,
                 )
                 self.usou_ia = True
                 return resposta

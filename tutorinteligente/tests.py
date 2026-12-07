@@ -227,13 +227,38 @@ class ClaudeFalso:
         self.respostas = list(respostas)
         self.pedidos = []
         self.erro = erro
-        self.beta = NS(messages=NS(create=self._create))
+        self.beta = NS(messages=NS(create=self._create, stream=self._stream))
 
     def _create(self, **pedido):
         self.pedidos.append({**pedido, "messages": list(pedido["messages"])})
         if self.erro:
             raise self.erro
         return self.respostas.pop(0)
+
+    def _stream(self, **pedido):
+        return _StreamFalso(self._create(**pedido))
+
+
+class _StreamFalso:
+    """Como client.beta.messages.stream(): eventos 'text' em pedaços e a mensagem final."""
+
+    def __init__(self, resposta):
+        self.resposta = resposta
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *erro):
+        return False
+
+    def __iter__(self):
+        for bloco in self.resposta.content:
+            if getattr(bloco, "type", None) == "text":
+                for i in range(0, len(bloco.text), 5):
+                    yield NS(type="text", text=bloco.text[i:i + 5])
+
+    def get_final_message(self):
+        return self.resposta
 
 
 class TutorLLMTest(TestCase):
@@ -1169,8 +1194,13 @@ class MemoriaNoTutorTest(TestCase):
             self.client.post(reverse("nao_aprendi"), {"interacao": primeira.id, "pergunta": "o que é derivada"})
         self.assertEqual(primeira.conceito, derivada)
         self.assertEqual(chamadas, ["Derivada é taxa de variação.", "Pense num carro acelerando."])
-        segunda = claude.pedidos[1]["messages"][0]["content"]
-        self.assertIn("<explicacao_anterior>\nDerivada é taxa de variação.", segunda)
+        # No chat, a explicação anterior chega como histórico (e não é repetida como bloco).
+        mensagens = claude.pedidos[1]["messages"]
+        self.assertEqual([m["role"] for m in mensagens], ["user", "assistant", "user"])
+        self.assertEqual(mensagens[1]["content"], "Derivada é taxa de variação.")
+        segunda = mensagens[2]["content"]
+        self.assertNotIn("<explicacao_anterior>", segunda)
+        self.assertIn("não entendeu a explicação anterior", segunda)
         self.assertIn("<memoria>tem dificuldade com: derivada, limite</memoria>", segunda)
         self.assertEqual(ConhecimentoAluno.objects.get(conceito=derivada).nao_aprendi, 1)
 
@@ -1210,3 +1240,211 @@ class Fase4RobustezTest(TestCase):
         with mock.patch.object(Conceito.objects, "filter", return_value=Conceito.objects.none()):
             self.assertEqual(conceitos.obter_ou_criar("limite"), existente)
         self.assertIsNone(conceitos.limpar_nome("pi"))
+
+
+# ---------------------------------------------------------------------------
+# Fase 5: chat com histórico e respostas aos poucos (streaming)
+# ---------------------------------------------------------------------------
+from tutorinteligente.agentes.tutor_llm import para_reenvio, sem_marcas
+from tutorinteligente.models import Conversa
+
+
+@override_settings(STI_LLM_ATIVO=True)
+class ChatTest(TestCase):
+    def setUp(self):
+        self.usuario = User.objects.create_user("ana", password="x")
+        self.client.force_login(self.usuario)
+
+    def _perguntar(self, claude, pergunta):
+        with mock.patch("tutorinteligente.agentes.tutor_llm.anthropic.Anthropic", return_value=claude), \
+                mock.patch.object(Dominio, "consultar_wikipedia", return_value=PAGINA_WIKIPEDIA):
+            return self.client.post(reverse("ambiente"), {"pergunta": pergunta})
+
+    def test_segunda_pergunta_leva_o_historico(self):
+        claude = ClaudeFalso(
+            _resposta("end_turn", _texto("Fotossíntese usa luz.", _citacao("https://x", "F", "luz"))),
+            _resposta("end_turn", _texto("Um exemplo: a grama no sol.")),
+        )
+        self._perguntar(claude, "o que é fotossíntese?")
+        pagina = self._perguntar(claude, "dá um exemplo")
+        mensagens = claude.pedidos[1]["messages"]
+        self.assertEqual([m["role"] for m in mensagens], ["user", "assistant", "user"])
+        self.assertEqual(mensagens[0]["content"], "<pergunta>\no que é fotossíntese?\n</pergunta>")
+        self.assertEqual(mensagens[1]["content"], "Fotossíntese usa luz.")  # sem a marca [1]
+        self.assertIn("dá um exemplo", mensagens[2]["content"])
+        # A página mostra os dois turnos; o feedback só no último.
+        self.assertContains(pagina, "o que é fotossíntese?")
+        self.assertContains(pagina, "Um exemplo: a grama no sol.")
+        self.assertContains(pagina, "feedback-turno", count=1)
+        self.assertEqual(Conversa.objects.count(), 1)
+
+    def test_nova_conversa_zera_o_historico(self):
+        claude = ClaudeFalso(_resposta("end_turn", _texto("A.")), _resposta("end_turn", _texto("B.")))
+        self._perguntar(claude, "primeira")
+        self.client.post(reverse("conversa_nova"))
+        pagina = self._perguntar(claude, "segunda")
+        self.assertEqual(len(claude.pedidos[1]["messages"]), 1)
+        self.assertNotContains(pagina, "primeira")
+        self.assertEqual(Conversa.objects.count(), 2)
+
+    def test_recusa_nao_entra_no_historico(self):
+        claude = ClaudeFalso(_resposta("refusal"), _resposta("end_turn", _texto("ok")))
+        self._perguntar(claude, "pedido ruim")
+        self._perguntar(claude, "fotossíntese")
+        self.assertEqual(len(claude.pedidos[1]["messages"]), 1)
+
+    def test_historico_limitado_as_ultimas_trocas(self):
+        from tutorinteligente.agentes.tutor import TROCAS_NO_HISTORICO
+
+        n = TROCAS_NO_HISTORICO + 2
+        claude = ClaudeFalso(*[_resposta("end_turn", _texto(f"R{i}.")) for i in range(n + 1)])
+        for i in range(n):
+            self._perguntar(claude, f"P{i}")
+        self._perguntar(claude, "última")
+        self.assertEqual(len(claude.pedidos[-1]["messages"]), 2 * TROCAS_NO_HISTORICO + 1)
+        self.assertEqual(claude.pedidos[-1]["messages"][0]["content"], f"<pergunta>\nP{n - TROCAS_NO_HISTORICO}\n</pergunta>")
+
+    def test_materiais_ficam_no_comeco_da_conversa(self):
+        estudante = Aluno().acao("informar_dados_estudante", self.usuario)
+        materiais.salvar_material(estudante, _arquivo("resumo.txt", APOSTILA))
+        claude = ClaudeFalso(_resposta("end_turn", _texto("A.")), _resposta("end_turn", _texto("B.")))
+        self._perguntar(claude, "mitocôndria")
+        self._perguntar(claude, "e o ribossomo?")
+        primeira = claude.pedidos[1]["messages"][0]["content"]
+        self.assertEqual([b["type"] for b in primeira], ["text", "search_result", "text"])
+        self.assertIn("cache_control", primeira[1])
+        self.assertIn("mitocôndria", primeira[2]["text"])
+        self.assertIsInstance(claude.pedidos[1]["messages"][2]["content"], str)
+
+    def test_nao_aprendi_sem_javascript_vira_turno_da_conversa(self):
+        claude = ClaudeFalso(_resposta("end_turn", _texto("Explicação 1.")),
+                             _resposta("end_turn", _texto("Explicação 2, mais simples.")))
+        self._perguntar(claude, "derivada")
+        turno = Interacao.objects.get()
+        with mock.patch("tutorinteligente.agentes.tutor_llm.anthropic.Anthropic", return_value=claude):
+            pagina = self.client.post(reverse("nao_aprendi"), {"interacao": turno.id, "pergunta": "derivada"})
+        self.assertContains(pagina, "Não entendi. Pode explicar de outro jeito?")
+        self.assertContains(pagina, "Explicação 2, mais simples.")
+        self.assertEqual(Interacao.objects.filter(conversa=turno.conversa).count(), 2)
+
+    def test_marcas_de_citacao_saem_do_historico(self):
+        self.assertEqual(sem_marcas("A planta usa luz. [1] De onde vem? [2]"), "A planta usa luz. De onde vem?")
+
+
+class FallbackNoLoopTest(TestCase):
+    def test_reenvio_omite_thinking_e_tool_use_antes_do_fallback(self):
+        conteudo = [NS(type="thinking"), NS(type="text", text="parcial"),
+                    NS(type="tool_use", id="velho", name="buscar_wikipedia", input={"consulta": "x"}),
+                    NS(type="fallback"), NS(type="thinking"), NS(type="text", text="continua"),
+                    NS(type="tool_use", id="novo", name="buscar_wikipedia", input={"consulta": "y"})]
+        tipos = [(b.type, getattr(b, "id", "")) for b in para_reenvio(conteudo)]
+        self.assertEqual(tipos, [("text", ""), ("fallback", ""), ("thinking", ""), ("text", ""), ("tool_use", "novo")])
+        sem = [NS(type="thinking"), NS(type="text", text="ok")]
+        self.assertEqual(para_reenvio(sem), sem)
+
+    def test_so_executa_ferramentas_depois_do_fallback(self):
+        usuario = User.objects.create_user("ana", password="x")
+        estudante = Aluno().acao("informar_dados_estudante", usuario)
+        resposta = _resposta("tool_use", _usa_ferramenta("buscar_wikipedia", "velho", "t-velho"),
+                             NS(type="fallback"), _usa_ferramenta("buscar_wikipedia", "novo", "t-novo"))
+        claude = ClaudeFalso(resposta, _resposta("end_turn", _texto("ok")))
+        with mock.patch.object(Dominio, "consultar_wikipedia", return_value=PAGINA_WIKIPEDIA):
+            TutorLLM(client=claude).responder(estudante, "x", nivel=1)
+        resultados = claude.pedidos[1]["messages"][-1]["content"]
+        self.assertEqual([r["tool_use_id"] for r in resultados], ["t-novo"])
+        reenviado = claude.pedidos[1]["messages"][-2]["content"]
+        self.assertNotIn("t-velho", [getattr(b, "id", None) for b in reenviado])
+
+
+def _eventos(resposta):
+    """Lê a resposta SSE como lista de (tipo, dados)."""
+    corpo = b"".join(resposta.streaming_content).decode()
+    eventos = []
+    for bloco in corpo.split("\n\n"):
+        linhas = dict(linha.split(": ", 1) for linha in bloco.splitlines() if not linha.startswith(":"))
+        if "event" in linhas:
+            eventos.append((linhas["event"], _json_quiz.loads(linhas["data"])))
+    return eventos
+
+
+@override_settings(STI_LLM_ATIVO=True)
+class StreamingTest(TransactionTestCase):
+    """A thread do streaming usa outra conexão com o banco: precisa de TransactionTestCase."""
+
+    def setUp(self):
+        Estudante_Estado.objects.get_or_create(nome=Estudante_Estado.NEUTRO)
+        self.usuario = User.objects.create_user("ana", password="x")
+        self.client.force_login(self.usuario)
+
+    def _enviar(self, claude, dados):
+        with mock.patch("tutorinteligente.agentes.tutor_llm.anthropic.Anthropic", return_value=claude), \
+                mock.patch.object(Dominio, "consultar_wikipedia", return_value=PAGINA_WIKIPEDIA):
+            resposta = self.client.post(reverse("conversa_enviar"), dados)
+            return resposta, _eventos(resposta)
+
+    def test_transmite_texto_buscas_e_turno_final(self):
+        claude = ClaudeFalso(
+            _resposta("tool_use", _texto("Vou pesquisar."), _usa_ferramenta("buscar_wikipedia", "fotossíntese")),
+            _resposta("end_turn", _texto("A planta usa luz.", _citacao(PAGINA_WIKIPEDIA["fullurl"], "Fotossíntese", "luz")),
+                      _texto(" Entendeu?")),
+        )
+        resposta, eventos = self._enviar(claude, {"pergunta": "fotossíntese"})
+        self.assertEqual(resposta["Content-Type"], "text/event-stream")
+        tipos = [t for t, _ in eventos]
+        self.assertEqual(tipos[0], "texto")
+        self.assertIn("busca", tipos)
+        self.assertIn("limpar", tipos)  # o "Vou pesquisar." some antes da resposta
+        self.assertEqual(tipos[-1], "fim")
+        depois = tipos.index("limpar")
+        texto = "".join(d["t"] for t, d in eventos[depois:] if t == "texto")
+        self.assertEqual(texto, "A planta usa luz. Entendeu?")
+        busca = next(d for t, d in eventos if t == "busca")
+        self.assertEqual((busca["rotulo"], busca["consulta"], busca["resultados"]), ("Wikipedia", "fotossíntese", 1))
+        html = eventos[-1][1]["html"]
+        self.assertIn("A planta usa luz. [1] Entendeu?", html)
+        self.assertIn(PAGINA_WIKIPEDIA["fullurl"], html)
+        self.assertIn("feedback-turno", html)
+        self.assertIn('data-stream="/conversa/enviar/"', html)
+        turno = Interacao.objects.get()
+        self.assertIsNotNone(turno.conversa)
+        self.assertEqual(turno.detalhes["buscas"][0]["consulta"], "fotossíntese")
+
+    def test_texto_do_modelo_vai_escapado_no_turno_final(self):
+        claude = ClaudeFalso(_resposta("end_turn", _texto("<img src=x onerror=alert(1)>")))
+        _, eventos = self._enviar(claude, {"pergunta": "x"})
+        self.assertNotIn("<img src=x", eventos[-1][1]["html"])
+        self.assertIn("&lt;img src=x", eventos[-1][1]["html"])
+
+    def test_nao_entendeu_pelo_chat_continua_a_mesma_conversa(self):
+        claude = ClaudeFalso(_resposta("end_turn", _texto("Primeira.")), _resposta("end_turn", _texto("Mais simples.")))
+        self._enviar(claude, {"pergunta": "derivada"})
+        primeira = Interacao.objects.get()
+        _, eventos = self._enviar(claude, {"pergunta": "derivada", "nao_entendeu": "1", "interacao": primeira.id})
+        self.assertIn("Não entendi. Pode explicar de outro jeito?", eventos[-1][1]["html"])
+        primeira.refresh_from_db()
+        self.assertEqual(primeira.resultado, Interacao.NAO_APRENDI)
+        self.assertEqual(Interacao.objects.filter(conversa=primeira.conversa).count(), 2)
+        self.assertEqual([m["role"] for m in claude.pedidos[1]["messages"]], ["user", "assistant", "user"])
+
+    def test_falha_da_api_vira_modo_classico_com_aviso(self):
+        Objeto_Ensino.objects.create(titulo="Fotossíntese", introducao="A planta usa luz.", tags="fotossintese", nivel=1)
+        claude = ClaudeFalso(erro=anthropic.AnthropicError("fora do ar"))
+        _, eventos = self._enviar(claude, {"pergunta": "fotossíntese"})
+        tipo, dados = eventos[-1]
+        self.assertEqual(tipo, "fim")
+        self.assertIn("indisponível", dados["aviso"])
+        self.assertIn("A planta usa luz.", dados["html"])
+
+    def test_erro_inesperado_vira_evento_de_erro(self):
+        with mock.patch("tutorinteligente.views.Tutor.acao", side_effect=[None, RuntimeError("bug")]):
+            resposta = self.client.post(reverse("conversa_enviar"), {"pergunta": "x"})
+            eventos = _eventos(resposta)
+        self.assertEqual(eventos[-1][0], "erro")
+
+    def test_exige_login_ia_e_pergunta(self):
+        self.assertEqual(self.client.post(reverse("conversa_enviar"), {"pergunta": ""}).status_code, 400)
+        with override_settings(STI_LLM_ATIVO=False):
+            self.assertEqual(self.client.post(reverse("conversa_enviar"), {"pergunta": "x"}).status_code, 400)
+        self.assertEqual(self.client.get(reverse("conversa_enviar")).status_code, 405)
+        self.client.logout()
+        self.assertEqual(self.client.post(reverse("conversa_enviar"), {"pergunta": "x"}).status_code, 302)

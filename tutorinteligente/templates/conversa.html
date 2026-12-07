@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block conteudo %}
+<div class="container">
+  <div class="row">
+    <div class="span3">
+      <div class="row">
+        <div class="span1"><img src="{% static 'img/professor.png' %}" width="60" alt=""></div>
+        <div class="span2"><label><b>{{ dados_estudante.nome }}</b></label></div>
+      </div>
+      <div class="row">&nbsp;</div>
+      <div class="row">
+        <div class="span1"><img src="{% static 'img/brain-qi-icon.png' %}" height="50" width="50" alt=""></div>
+        <div class="span1"><label><b>Qi</b></label><label>{{ dados_estudante.qi }}</label></div>
+      </div>
+      <div class="row">&nbsp;</div>
+      {% if turnos %}
+        <form action="{% url 'conversa_nova' %}" method="post">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-small">Nova conversa</button>
+        </form>
+      {% endif %}
+    </div>
+
+    <div class="span9">
+      {% for mensagem in messages %}
+        <div class="alert{% if mensagem.tags == 'success' %} alert-success{% elif mensagem.tags == 'info' %} alert-info{% endif %}">{{ mensagem }}</div>
+      {% endfor %}
+
+      <div id="conversa" class="span8" style="margin-left: 0">
+        {% for turno in turnos %}
+          {% include "_turno.html" %}
+        {% empty %}
+          <p class="muted" id="conversa-vazia">Pergunte o que quiser aprender. Depois, você pode continuar a
+            conversa: "explica de novo", "dá um exemplo", "e se fosse...?".</p>
+        {% endfor %}
+      </div>
+
+      <div class="row">
+        <div class="span9">
+          <form id="form-pergunta" class="form-search" action="{% url 'ambiente' %}" method="post" data-stream="{% url 'conversa_enviar' %}">
+            {% csrf_token %}
+            <input type="text" name="pergunta" class="span7" placeholder="{% if turnos %}Continue a conversa ou pergunte outra coisa{% else %}O que você quer aprender hoje?{% endif %}" autofocus required maxlength="500">
+            <button type="submit" class="btn btn-inverse">Perguntar</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="{% static 'js/conversa.js' %}"></script>
+{% endblock %}

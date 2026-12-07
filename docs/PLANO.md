@@ -62,9 +62,18 @@ passa a ser um agente com LLM. Os testes automáticos nunca chamam a API.
 - Falta: eval da qualidade das perguntas geradas e do classificador; a
   memória ainda não guarda erros específicos (só a situação por conceito).
 
-## Fase 5: Interface de chat
+## Fase 5: Interface de chat ✅
 - Conversa com histórico ("explica de novo", "dá um exemplo"), com respostas
   aparecendo aos poucos (streaming).
+- Feito: com IA, a tela inicial vira um chat. O tutor recebe as últimas 6
+  trocas da conversa (sem as fontes antigas); os materiais ficam no começo da
+  conversa para o cache valer entre perguntas. A resposta chega por
+  Server-Sent Events (o tutor roda numa thread); no fim, o servidor manda o
+  turno formatado, com citações e fontes. Sem JavaScript, os formulários
+  recarregam a página; sem IA, a tela clássica continua. Reenvio seguro
+  quando há fallback no meio da resposta.
+- Limitação: o primeiro texto leva cerca de 10 s (o modelo pensa e busca
+  antes de escrever); a tela mostra as buscas enquanto isso.
 
 ## Fase 6: Infraestrutura e publicação
 - pyproject, ruff, GitHub Actions, Docker da versão moderna, publicação.

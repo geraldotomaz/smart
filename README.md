@@ -128,6 +128,7 @@ um User-Agent com contato).
 | Relatório de desempenho e histórico | 📝 planejado | ✅ "Meu desempenho" |
 | Avaliação depois do "Aprendi" | ❌ (+10 de QI) | ✅ perguntas geradas; QI pelos acertos |
 | Memória do aluno e pré-requisitos | ❌ | ✅ grafo de conceitos; revisão do pré-requisito após erro |
+| Conversa com histórico, resposta aparecendo aos poucos | ❌ | ✅ chat com streaming (com IA) |
 | Modelo do aluno (escolaridade, QI, estado) | ✅ | ✅ |
 | Busca na base interna | ✅ busca full-text do MySQL | ✅ palavras-chave com ranqueamento |
 | Busca em base externa | ✅ resultados do Google | ✅ API da Wikipedia |

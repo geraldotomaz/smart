@@ -221,6 +221,17 @@ class PreRequisito(models.Model):
         verbose_name = "Pré-requisito"
 
 
+class Conversa(models.Model):
+    """Sequência de perguntas no chat; o tutor recebe as últimas trocas como histórico."""
+
+    estudante = models.ForeignKey(Estudante, on_delete=models.CASCADE, related_name="conversas")
+    criada_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "sti_conversa"
+        ordering = ["-criada_em"]
+
+
 class Interacao(models.Model):
     """Histórico: cada pergunta do aluno, a resposta e o que ele achou dela."""
 
@@ -235,6 +246,9 @@ class Interacao(models.Model):
     fontes_texto = models.TextField(blank=True)  # textos usados pelo tutor, para gerar a avaliação
     conceito = models.ForeignKey(Conceito, null=True, blank=True, on_delete=models.SET_NULL)
     resultado = models.CharField(max_length=12, choices=RESULTADOS, blank=True)
+    conversa = models.ForeignKey(Conversa, null=True, blank=True, on_delete=models.CASCADE, related_name="turnos")
+    # Para mostrar a resposta de novo no chat: fontes, buscas, objetos do modo clássico...
+    detalhes = models.JSONField(default=dict, blank=True)
     criado_em = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -6,6 +6,8 @@ from tutorinteligente import views
 urlpatterns = [
     path("", views.ambiente, name="ambiente"),
     path("aprendi/", views.aprendi, name="aprendi"),
+    path("conversa/enviar/", views.conversa_enviar, name="conversa_enviar"),
+    path("conversa/nova/", views.conversa_nova, name="conversa_nova"),
     path("nao_aprendi/", views.nao_aprendi, name="nao_aprendi"),
     path("materiais/", views.meus_materiais, name="meus_materiais"),
     path("materiais/<int:material_id>/apagar/", views.apagar_material, name="apagar_material"),

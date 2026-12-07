@@ -1,11 +1,16 @@
+import json
 import logging
+import queue
+import threading
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connections, transaction
+from django.http import HttpResponseBadRequest, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -14,7 +19,7 @@ from tutorinteligente.agentes.aluno import QI_POR_APRENDIZADO
 from tutorinteligente.agentes.tutor import Tutor
 from tutorinteligente.forms import CadastroForm
 from tutorinteligente.materiais import MaterialInvalido, salvar_material
-from tutorinteligente.models import Avaliacao, Interacao, Material
+from tutorinteligente.models import Avaliacao, Conversa, Interacao, Material, Objeto_Ensino
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +27,8 @@ logger = logging.getLogger(__name__)
 # Ambiente (Agente Interface): o aluno faz perguntas e recebe objetos de ensino.
 @login_required
 def ambiente(request):
+    if settings.STI_LLM_ATIVO:
+        return _chat(request)
     tutor = Tutor()
     contexto = {"dados_estudante": tutor.acao("estudante_entrou", request.user)}
 
@@ -42,6 +49,114 @@ def _com_objetos_mostrados(contexto):
     objetos = getattr(resposta, "objetos", resposta)
     contexto["objetos_mostrados"] = [o.id for o in objetos]
     return contexto
+
+
+# Chat (fase 5): com IA, o ambiente vira uma conversa com histórico.
+def _conversa_atual(estudante, criar=False):
+    conversa = estudante.conversas.first()
+    if conversa is None and criar:
+        conversa = Conversa.objects.create(estudante=estudante)
+    return conversa
+
+
+def _preparar(turno, ultimo=False):
+    """Anexa o que o template precisa (objetos do modo clássico, se é o último turno)."""
+    ids = turno.detalhes.get("objetos") or []
+    por_id = {o.id: o for o in Objeto_Ensino.objects.filter(id__in=ids)}
+    turno.objetos_lista = [por_id[i] for i in ids if i in por_id]
+    turno.ultimo = ultimo
+    return turno
+
+
+def _chat(request, tutor=None):
+    tutor = tutor or Tutor()
+    estudante = tutor.acao("estudante_entrou", request.user)
+    if request.method == "POST" and request.resolver_match.url_name == "ambiente":
+        pergunta = request.POST.get("pergunta", "").strip()
+        if pergunta:
+            tutor.acao("estudante_perguntou", request.user, pergunta,
+                       conversa=_conversa_atual(estudante, criar=True))
+            _avisar_falha_ia(request, tutor)
+    conversa = _conversa_atual(estudante)
+    turnos = list(conversa.turnos.select_related("avaliacao").order_by("criado_em")) if conversa else []
+    for i, turno in enumerate(turnos):
+        _preparar(turno, ultimo=i == len(turnos) - 1)
+    return render(request, "conversa.html", {
+        "dados_estudante": tutor.acao("estudante_entrou", request.user), "turnos": turnos,
+    })
+
+
+@login_required
+@require_POST
+def conversa_nova(request):
+    Conversa.objects.create(estudante=Tutor().acao("estudante_entrou", request.user))
+    return redirect("ambiente")
+
+
+@login_required
+@require_POST
+def conversa_enviar(request):
+    """Responde no chat aos poucos (Server-Sent Events).
+
+    O tutor roda numa thread e manda o texto para uma fila conforme chega; esta
+    resposta repassa a fila ao navegador. No fim, envia o turno já formatado
+    pelo servidor (com citações e fontes), que substitui o texto provisório.
+    """
+    if not settings.STI_LLM_ATIVO:
+        return HttpResponseBadRequest("O chat aos poucos precisa do tutor com IA.")
+    pergunta = request.POST.get("pergunta", "").strip()[:500]
+    if not pergunta:
+        return HttpResponseBadRequest("Pergunta vazia.")
+    nao_entendeu = request.POST.get("nao_entendeu") == "1"
+    anterior = _interacao_do_aluno(request) if nao_entendeu else None
+    vistos = [int(i) for i in request.POST.getlist("objeto_visto") if i.isdigit()]
+    fila = queue.Queue()
+
+    def trabalhar():
+        try:
+            tutor = Tutor()
+            estudante = tutor.acao("estudante_entrou", request.user)
+            conversa = (anterior.conversa if anterior and anterior.conversa_id
+                        else _conversa_atual(estudante, criar=True))
+            evento = lambda tipo, dados: fila.put((tipo, dados))  # noqa: E731
+            if nao_entendeu:
+                tutor.acao("estudante_nao_aprendeu", request.user, pergunta, objetos_vistos=vistos,
+                           interacao=anterior, conversa=conversa, ao_evento=evento)
+            else:
+                tutor.acao("estudante_perguntou", request.user, pergunta, conversa=conversa, ao_evento=evento)
+            html = render_to_string("_turno.html", {"turno": _preparar(tutor.interacao, ultimo=True)}, request)
+            aviso = ("O tutor com IA está indisponível agora. Mostrando o conteúdo da base."
+                     if tutor.falha_ia else "")
+            fila.put(("fim", {"html": html, "aviso": aviso}))
+        except Exception:
+            logger.exception("Falha no chat")
+            fila.put(("erro", {"mensagem": "Algo deu errado ao responder. Tente de novo."}))
+        finally:
+            connections.close_all()  # a thread tem conexões próprias com o banco
+            fila.put(None)
+
+    threading.Thread(target=trabalhar, daemon=True).start()
+
+    def eventos():
+        yield ": conectado\n\n"
+        while True:
+            try:
+                item = fila.get(timeout=settings.STI_LLM_TIMEOUT * settings.STI_LLM_MAX_ITERACOES)
+            except queue.Empty:
+                yield _sse("erro", {"mensagem": "O tutor demorou demais. Tente de novo."})
+                return
+            if item is None:
+                return
+            yield _sse(*item)
+
+    resposta = StreamingHttpResponse(eventos(), content_type="text/event-stream")
+    resposta["Cache-Control"] = "no-cache"
+    resposta["X-Accel-Buffering"] = "no"  # proxies como o nginx não devem segurar os eventos
+    return resposta
+
+
+def _sse(tipo, dados):
+    return f"event: {tipo}\ndata: {json.dumps(dados, ensure_ascii=False)}\n\n"
 
 
 def _avisar_falha_ia(request, tutor):
@@ -119,6 +234,14 @@ def nao_aprendi(request):
     pergunta = request.POST.get("pergunta", "").strip()
     vistos = [int(i) for i in request.POST.getlist("objeto_visto") if i.isdigit()]
     anterior = _interacao_do_aluno(request)
+    if settings.STI_LLM_ATIVO:
+        # No chat, a nova explicação entra como mais um turno da mesma conversa.
+        estudante = tutor.acao("estudante_entrou", request.user)
+        conversa = anterior.conversa if anterior and anterior.conversa_id else _conversa_atual(estudante, True)
+        tutor.acao("estudante_nao_aprendeu", request.user, pergunta, objetos_vistos=vistos,
+                   interacao=anterior, conversa=conversa)
+        _avisar_falha_ia(request, tutor)
+        return _chat(request, tutor)
     resposta = tutor.acao("estudante_nao_aprendeu", request.user, pergunta, objetos_vistos=vistos,
                           interacao=anterior)
     _avisar_falha_ia(request, tutor)

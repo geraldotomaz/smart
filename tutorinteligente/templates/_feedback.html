@@ -1,5 +1,5 @@
 {% load static %}
-<div class="row" style="text-align: center; margin-top: 20px; margin-bottom: 40px;">
+<div class="row feedback-turno" style="text-align: center; margin-top: 20px; margin-bottom: 40px;">
   <div class="span8" style="background-color:#4194BB; padding: 10px 0; color:#FFFFFF">
     <form action="{% url 'aprendi' %}" method="post" style="display:inline-block; margin: 0 20px;">
       {% csrf_token %}
@@ -8,8 +8,9 @@
         <img src="{% static 'img/aprendi-icon.png' %}" height="25" width="25" alt=""><h6>Aprendi</h6>
       </button>
     </form>
-    <form action="{% url 'nao_aprendi' %}" method="post" style="display:inline-block; margin: 0 20px;">
+    <form action="{% url 'nao_aprendi' %}" method="post" style="display:inline-block; margin: 0 20px;"{% if stream_url %} data-stream="{{ stream_url }}"{% endif %}>
       {% csrf_token %}
+      {% if stream_url %}<input type="hidden" name="nao_entendeu" value="1">{% endif %}
       <input type="hidden" name="pergunta" value="{{ pergunta }}">
       {% if interacao %}<input type="hidden" name="interacao" value="{{ interacao.id }}">{% endif %}
       {% for id in objetos_vistos %}<input type="hidden" name="objeto_visto" value="{{ id }}">{% endfor %}
