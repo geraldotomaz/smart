@@ -14,7 +14,9 @@ passa a ser um agente com LLM. Os testes automáticos nunca chamam a API.
 - Regras pedagógicas viram instruções de sistema: explicação adaptada à
   escolaridade, ao QI e ao estado do aluno; método socrático (termina com uma
   pergunta de verificação); só afirma o que está nas fontes, e cita as fontes.
-- "Não Aprendi" pede outra explicação, mais simples.
+- "Não Aprendi" pede outra explicação, mais simples. Limitação: o modelo não
+  recebe a explicação anterior, então não há garantia de que a nova seja
+  diferente. Resolve-se na fase 5, com o histórico da conversa.
 - Evals: conjunto de perguntas com critérios (apoiada nas fontes, adequada ao
   nível, pergunta de verificação, citações). Comando separado, porque custa
   chamadas à API. Esta primeira rodada é a base de comparação das próximas.

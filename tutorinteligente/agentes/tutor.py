@@ -27,6 +27,7 @@ class Tutor:
         self.tutor_llm = tutor_llm
         self.usou_ia = False
         self.falha_ia = False
+        self.erro_ia = None
 
     def acao(self, percepcao, usuario, pergunta=None, objetos_vistos=()):
         if percepcao == "estudante_entrou":
@@ -69,6 +70,7 @@ class Tutor:
                 self.usou_ia = True
                 return resposta
             except anthropic.AnthropicError as erro:
-                logger.warning("Tutor com IA indisponível, usando o modo clássico: %s", erro)
+                logger.warning("Tutor com IA indisponível, usando o modo clássico: %r", erro)
                 self.falha_ia = True
+                self.erro_ia = erro
         return self.dominio.acao("enviar_objeto_ensino", pergunta, nivel, excluir=excluir)

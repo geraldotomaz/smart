@@ -27,5 +27,11 @@ Wikipedia de verdade. Os resultados vão para `.claude/hillclimb/tutor/<variante
 (`results.jsonl`, `traces/`, `errors.jsonl`). Uma rodada interrompida continua
 de onde parou. Para comparar uma mudança, rode com `--variant v1`, `v2`...
 
+Limitação conhecida: todos os casos e repetições de uma rodada compartilham o
+mesmo banco temporário. A primeira busca de um tema guarda o artigo na base, e
+as seguintes (outra repetição, ou o caso "Não Aprendi" do mesmo tema) podem
+encontrá-lo lá em vez de ir à Wikipedia. Como os casos rodam em paralelo, essa
+ordem varia entre rodadas.
+
 Com 20 casos x 2 repetições, a margem de erro da taxa de aprovação fica em
 torno de ±15 pontos percentuais: diferenças menores que isso podem ser ruído.

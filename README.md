@@ -55,11 +55,36 @@ Abra http://127.0.0.1:8000, crie uma conta e faça uma pergunta.
 Em `/admin`, um professor pode cadastrar e editar objetos de ensino, o caso de
 uso "Inserir regras pedagógicas" da monografia.
 
-Testes:
+### Tutor com IA (opcional)
+
+Sem configuração nenhuma, o sistema funciona no modo clássico: base de
+conhecimento + Wikipedia. Com uma credencial da API do Claude, o Agente Tutor
+passa a usar o Claude: ele decide o que pesquisar, explica no nível do aluno,
+cita as fontes e termina com uma pergunta de verificação.
+
+O modo com IA liga sozinho quando encontra uma credencial:
+
+```bash
+brew install anthropics/tap/ant   # CLI da Anthropic (macOS)
+ant auth login                    # login pelo navegador numa conta do Claude Console
+# ou: export ANTHROPIC_API_KEY=...   (chave criada em platform.claude.com)
+```
+
+- `STI_LLM=0` força o modo clássico; `STI_LLM=1` força o modo com IA.
+- `STI_LLM_MODELO` troca o modelo (padrão `claude-opus-5-5`).
+- **Custo:** cada pergunta gera chamadas à API, cobradas na organização do Console.
+- **Privacidade:** a pergunta, a escolaridade e o QI do aluno, e os textos
+  encontrados nas buscas, são enviados à API da Anthropic. O nome do aluno não é.
+- Se a API falhar, o tutor volta ao modo clássico e avisa na tela.
+
+Testes (nunca chamam a API):
 
 ```bash
 python manage.py test
 ```
+
+Avaliação da qualidade das respostas com IA (chama a API e custa): veja
+[evals/tutor/README.md](evals/tutor/README.md).
 
 Variáveis de ambiente para produção: `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`,
 `DJANGO_ALLOWED_HOSTS` e, opcionalmente, `STI_USER_AGENT` (a Wikipedia pede
@@ -71,6 +96,7 @@ um User-Agent com contato).
 | --- | --- | --- |
 | Chat/caixa de pergunta | ✅ | ✅ |
 | Cadastro e login | ✅ via Facebook | ✅ usuário e senha do Django |
+| Tutor que explica no nível do aluno e cita fontes | ❌ | ✅ com o Claude (opcional) |
 | Modelo do aluno (escolaridade, QI, estado) | ✅ | ✅ |
 | Busca na base interna | ✅ busca full-text do MySQL | ✅ palavras-chave com ranqueamento |
 | Busca em base externa | ✅ resultados do Google | ✅ API da Wikipedia |

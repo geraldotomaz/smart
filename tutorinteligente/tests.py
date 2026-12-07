@@ -251,7 +251,9 @@ class TutorLLMTest(TestCase):
         self.assertEqual((bloco["type"], bloco["title"], bloco["citations"]),
                          ("search_result", "Fotossíntese", {"enabled": True}))
         # O perfil do aluno vai na mensagem, não no prompt de sistema (mantém o cache).
-        self.assertIn("Lia, Ensino médio, QI 0", claude.pedidos[0]["messages"][0]["content"])
+        inicial = claude.pedidos[0]["messages"][0]["content"]
+        self.assertIn("Perfil do aluno: Ensino médio, QI 0", inicial)
+        self.assertNotIn("Lia", inicial)  # o nome do aluno não vai para a API
         self.assertEqual(claude.pedidos[0]["model"], "claude-opus-5-5")
         self.assertEqual(claude.pedidos[0]["fallbacks"], "default")
 
@@ -313,6 +315,13 @@ class TutorComIATest(TestCase):
         self.assertContains(resposta, "Fotossíntese é um processo físico-químico.")
 
     @override_settings(STI_LLM_ATIVO=True)
+    def test_resposta_sem_texto_mostra_aviso_em_vez_de_quebrar(self):
+        claude = ClaudeFalso(_resposta("max_tokens"))
+        resposta = self._post(claude)
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, "Não consegui montar uma explicação")
+
+    @override_settings(STI_LLM_ATIVO=True)
     def test_explicacao_da_ia_e_escapada(self):
         claude = ClaudeFalso(_resposta("end_turn", _texto("<script>alert(1)</script>")))
         resposta = self._post(claude)
@@ -363,6 +372,7 @@ class ClaudeRoteado:
     def __init__(self, juiz_ok=True):
         self.juiz_ok = juiz_ok
         self.beta = NS(messages=NS(create=self._create))
+        self.messages = NS(create=lambda **pedido: _resposta("end_turn", _texto("ok")))  # verificação prévia
 
     def _create(self, **pedido):
         if pedido["model"] == avaliacao.MODELO_JUIZ:

@@ -115,6 +115,8 @@ class Fonte:
 class RespostaTutor:
     """Resposta do Tutor com IA. A view a mostra no lugar da lista de objetos."""
 
+    eh_ia = True
+
     explicacao: str
     fontes: list
     buscas: list
@@ -170,6 +172,8 @@ class TutorLLM:
             mensagens.append({"role": "user", "content": resultados})
 
         explicacao, fontes = self._montar_texto(resposta)
+        if not explicacao and resposta.stop_reason != "refusal":
+            explicacao = "Não consegui montar uma explicação desta vez. Tente perguntar de outro jeito."
         if resposta.stop_reason == "refusal":
             explicacao = "Não posso ajudar com esse pedido. Que tal perguntar sobre algum assunto que você queira aprender?"
             fontes = []
@@ -185,8 +189,9 @@ class TutorLLM:
         )
 
     def _mensagem_inicial(self, estudante, pergunta, nao_entendeu):
+        # O nome do aluno não vai para a API: o tutor não precisa dele.
         perfil = (
-            f"Perfil do aluno: {estudante.nome}, "
+            "Perfil do aluno: "
             f"{NOMES_ESCOLARIDADE.get(estudante.escolaridade, estudante.escolaridade)}, "
             f"QI {estudante.qi} no sistema."
         )

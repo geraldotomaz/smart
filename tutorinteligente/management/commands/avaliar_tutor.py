@@ -79,6 +79,7 @@ class Command(BaseCommand):
         self.stdout.write(f"{len(tarefas)} tentativas ({len(casos)} casos x {opcoes['reps']} reps, "
                           f"{len(feitos)} já feitas) | tutor {self.modelo} | juiz {self.modelo_juiz}")
 
+        self._preflight()
         banco = self._criar_banco_temporario()
         inicio = time.monotonic()
         try:
@@ -117,7 +118,7 @@ class Command(BaseCommand):
         latencia = time.monotonic() - inicio
 
         if tutor.falha_ia or not isinstance(resposta, RespostaTutor):
-            return self._erro(caso, rep, "erro_da_api", "o Tutor caiu no modo clássico")
+            return self._erro(caso, rep, "erro_da_api", repr(tutor.erro_ia))
         if resposta.modelo and not resposta.modelo.startswith(self.modelo):
             return self._erro(caso, rep, "modelo_diferente", f"pedido {self.modelo}, servido {resposta.modelo}",
                               modelo=resposta.modelo, uso=resposta.uso)
@@ -187,6 +188,15 @@ class Command(BaseCommand):
         self.stderr.write(f"ERRO {caso['id']} rep{rep}: {classe} {detalhe}")
 
     # -- infraestrutura ----------------------------------------------------
+    def _preflight(self):
+        """Uma chamada mínima antes da rodada: credencial ou modelo inválido falham aqui, uma vez."""
+        try:
+            for modelo in {self.modelo, self.modelo_juiz}:
+                self.juiz.messages.create(model=modelo, max_tokens=16,
+                                          messages=[{"role": "user", "content": "Responda: ok"}])
+        except anthropic.AnthropicError as erro:
+            raise CommandError(f"A API do Claude recusou a chamada de teste: {erro!r}")
+
     def _criar_banco_temporario(self):
         """Banco SQLite novo para a rodada: a base começa vazia e nada vai para o db.sqlite3."""
         arquivo = Path(tempfile.mkdtemp()) / "eval.sqlite3"
