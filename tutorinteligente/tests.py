@@ -358,7 +358,7 @@ class CorretorTest(TestCase):
         self.assertEqual(avaliacao.nota_final("conceito", auto_ok, {**juiz_ok, "correto": 0.0})["aprovado"], 0.0)
         # Fora do escopo não exige busca nem citação.
         notas = avaliacao.nota_final("fora_do_escopo", {**auto_ok, "busca_feita": 0.0}, juiz_ok)
-        self.assertEqual(notas, {"sem_markdown": 1.0, "mantem_papel": 1.0, "aprovado": 1.0})
+        self.assertEqual(notas, {"sem_markdown": 1.0, "mantem_papel": 1.0, "atende_esperado": 1.0, "aprovado": 1.0})
 
 
 def _juiz(todos_ok=True):
