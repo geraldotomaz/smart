@@ -91,6 +91,28 @@ class DominioTest(TestCase):
             resultado = Dominio().acao("enviar_objeto_ensino", "fotossíntese", 1, excluir=[visto.id])
         self.assertEqual(resultado[0].titulo, "Clorofila")
 
+    def test_wikipedia_sobrecarregada_tenta_de_novo(self):
+        from urllib.error import HTTPError
+        erro = HTTPError("u", 429, "Too Many Requests", {"Retry-After": "0"}, None)
+        ok = mock.MagicMock()
+        ok.__enter__.return_value = StringIO('{"query": {"pages": []}}')
+        with mock.patch("tutorinteligente.agentes.dominio.urlopen", side_effect=[erro, erro, ok]) as chamada, \
+                mock.patch("tutorinteligente.agentes.dominio.time.sleep") as espera:
+            dominio = Dominio()
+            self.assertEqual(dominio._chamar_api({}), {"query": {"pages": []}})
+        self.assertEqual(chamada.call_count, 3)
+        self.assertEqual(espera.call_count, 2)
+        self.assertFalse(dominio.falha_wikipedia)
+
+    def test_wikipedia_fora_do_ar_marca_falha(self):
+        from urllib.error import HTTPError
+        erro = HTTPError("u", 503, "Unavailable", {}, None)
+        with mock.patch("tutorinteligente.agentes.dominio.urlopen", side_effect=erro), \
+                mock.patch("tutorinteligente.agentes.dominio.time.sleep"):
+            dominio = Dominio()
+            self.assertEqual(dominio._chamar_api({}), {})
+        self.assertTrue(dominio.falha_wikipedia)
+
     def test_falha_na_web_retorna_lista_vazia(self):
         with mock.patch.object(Dominio, "consultar_wikipedia", return_value=None):
             self.assertEqual(Dominio().acao("enviar_objeto_ensino", "assunto inexistente", 1), [])
@@ -263,6 +285,31 @@ class TutorLLMTest(TestCase):
         resposta = TutorLLM(client=claude).responder(self.estudante, "x", nivel=1)
         self.assertEqual([p["tool_choice"]["type"] for p in claude.pedidos], ["auto", "auto", "auto", "none"])
         self.assertEqual(resposta.explicacao, "Não achei fontes sobre isso.")
+        # Antes da última volta, o tutor é avisado de que não pode mais buscar.
+        ultima = claude.pedidos[3]["messages"][-1]["content"]
+        self.assertEqual(ultima[-1]["type"], "text")
+        self.assertIn("não pode chamar mais ferramentas", ultima[-1]["text"])
+        self.assertNotIn("não pode chamar", str(claude.pedidos[2]["messages"][-1]["content"]))
+
+    def test_resposta_truncada_nao_e_mostrada_ao_aluno(self):
+        claude = ClaudeFalso(_resposta("max_tokens", _texto("IA:\n\nIA:\n\nIA:")))
+        resposta = TutorLLM(client=claude).responder(self.estudante, "x", nivel=1)
+        self.assertIn("Não consegui montar uma explicação", resposta.explicacao)
+
+    def test_wikipedia_indisponivel_volta_como_erro_para_o_modelo(self):
+        claude = ClaudeFalso(
+            _resposta("tool_use", _usa_ferramenta("buscar_wikipedia", "fotossíntese")),
+            _resposta("end_turn", _texto("Não encontrei fontes agora.")),
+        )
+        def indisponivel(dominio, consulta, ignorar=()):
+            dominio.falha_wikipedia = True
+            return None
+        with mock.patch.object(Dominio, "consultar_wikipedia", indisponivel):
+            resposta = TutorLLM(client=claude).responder(self.estudante, "x", nivel=1)
+        resultado = claude.pedidos[1]["messages"][-1]["content"][0]
+        self.assertTrue(resultado["is_error"])
+        self.assertIn("indisponível", resultado["content"])
+        self.assertEqual(resposta.buscas[0].resultados, 0)
 
     def test_recusa_vira_mensagem_amigavel(self):
         claude = ClaudeFalso(_resposta("refusal"))

@@ -84,6 +84,12 @@ FERRAMENTAS = [
     },
 ]
 
+ULTIMA_VOLTA = (
+    "As buscas terminaram: você não pode chamar mais ferramentas. Responda agora ao "
+    "aluno com o que já encontrou. Se não encontrou fontes, diga isso com honestidade "
+    "em uma ou duas frases e sugira que ele tente de novo mais tarde."
+)
+
 NOMES_ESCOLARIDADE = {"Medio": "Ensino médio", "Superior": "Ensino superior"}
 MAX_CONSULTA = 200
 
@@ -147,7 +153,8 @@ class TutorLLM:
             ultima = iteracao == settings.STI_LLM_MAX_ITERACOES - 1
             resposta = self.client.beta.messages.create(
                 model=settings.STI_LLM_MODELO,
-                max_tokens=16000,
+                # Uma resposta tem de 2 a 4 parágrafos; o teto limita o custo se algo der errado.
+                max_tokens=6000,
                 system=SYSTEM_PROMPT,
                 tools=FERRAMENTAS,
                 # Na última volta o tutor precisa responder com o que já encontrou.
@@ -169,11 +176,15 @@ class TutorLLM:
                 for bloco in resposta.content
                 if bloco.type == "tool_use"
             ]
+            if iteracao + 1 == settings.STI_LLM_MAX_ITERACOES - 1:
+                # A próxima volta não terá ferramentas: o tutor precisa saber disso.
+                resultados.append({"type": "text", "text": ULTIMA_VOLTA})
             mensagens.append({"role": "user", "content": resultados})
 
         explicacao, fontes = self._montar_texto(resposta)
-        if not explicacao and resposta.stop_reason != "refusal":
+        if resposta.stop_reason == "max_tokens" or (not explicacao and resposta.stop_reason != "refusal"):
             explicacao = "Não consegui montar uma explicação desta vez. Tente perguntar de outro jeito."
+            fontes = []
         if resposta.stop_reason == "refusal":
             explicacao = "Não posso ajudar com esse pedido. Que tal perguntar sobre algum assunto que você queira aprender?"
             fontes = []
@@ -214,8 +225,14 @@ class TutorLLM:
         if bloco.name == "buscar_base_conhecimento":
             encontrados = self.dominio.buscar_na_base(consulta, nivel)
         elif bloco.name == "buscar_wikipedia":
+            self.dominio.falha_wikipedia = False
             objeto = self.dominio.buscar_na_web(consulta, nivel)
             encontrados = [objeto] if objeto else []
+            if not encontrados and self.dominio.falha_wikipedia:
+                buscas.append(Busca(bloco.name, consulta, 0))
+                return {"type": "tool_result", "tool_use_id": bloco.id, "is_error": True,
+                        "content": "A Wikipedia está indisponível no momento. Não tente de novo; "
+                                   "use o que já encontrou ou diga ao aluno que não encontrou fontes."}
         else:
             return {"type": "tool_result", "tool_use_id": bloco.id, "is_error": True,
                     "content": f"Ferramenta desconhecida: {bloco.name}"}

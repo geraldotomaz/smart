@@ -8,8 +8,10 @@ raspava os resultados do Google; a API da Wikipedia é estável e permite esse u
 
 import json
 import logging
+import random
 import re
-from urllib.error import URLError
+import time
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -142,13 +144,33 @@ class Dominio:
         escolhido["extract"] = paginas[0].get("extract", "") if paginas else ""
         return escolhido
 
-    def _chamar_api(self, parametros):
+    # Indica se a última consulta falhou por indisponibilidade (e não por falta de resultado).
+    falha_wikipedia = False
+
+    def _chamar_api(self, parametros, tentativas=4):
         parametros = {"action": "query", "format": "json", "formatversion": "2", **parametros}
         url = f"{settings.STI_WIKIPEDIA_API}?{urlencode(parametros)}"
         requisicao = Request(url, headers={"User-Agent": settings.STI_USER_AGENT})
-        try:
-            with urlopen(requisicao, timeout=settings.STI_TIMEOUT) as resposta:
-                return json.load(resposta)
-        except (URLError, TimeoutError, ValueError) as erro:
-            logger.warning("Falha ao consultar a Wikipedia (%s): %s", parametros, erro)
+        for tentativa in range(tentativas):
+            try:
+                with urlopen(requisicao, timeout=settings.STI_TIMEOUT) as resposta:
+                    return json.load(resposta)
+            except HTTPError as erro:
+                # 429 (muitas requisições) e 5xx são passageiros: espera e tenta de novo.
+                if (erro.code == 429 or erro.code >= 500) and tentativa < tentativas - 1:
+                    espera = _segundos(erro.headers.get("Retry-After")) or 2 ** tentativa
+                    time.sleep(min(espera, 10) + random.uniform(0, 1))
+                    continue
+                falha = erro
+            except (URLError, TimeoutError, ValueError) as erro:
+                falha = erro
+            logger.warning("Falha ao consultar a Wikipedia (%s): %s", parametros, falha)
+            self.falha_wikipedia = True
             return {}
+
+
+def _segundos(valor):
+    try:
+        return float(valor)
+    except (TypeError, ValueError):
+        return None
