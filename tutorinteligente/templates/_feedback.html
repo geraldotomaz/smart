@@ -1,0 +1,20 @@
+{% load static %}
+<div class="row" style="text-align: center; margin-top: 20px; margin-bottom: 40px;">
+  <div class="span8" style="background-color:#4194BB; padding: 10px 0; color:#FFFFFF">
+    <form action="{% url 'aprendi' %}" method="post" style="display:inline-block; margin: 0 20px;">
+      {% csrf_token %}
+      <button type="submit" class="feedback">
+        <img src="{% static 'img/aprendi-icon.png' %}" height="25" width="25" alt=""><h6>Aprendi</h6>
+      </button>
+    </form>
+    <form action="{% url 'nao_aprendi' %}" method="post" style="display:inline-block; margin: 0 20px;">
+      {% csrf_token %}
+      <input type="hidden" name="pergunta" value="{{ pergunta }}">
+      {% for id in objetos_vistos %}<input type="hidden" name="objeto_visto" value="{{ id }}">{% endfor %}
+      {% for id in objetos_mostrados %}<input type="hidden" name="objeto_visto" value="{{ id }}">{% endfor %}
+      <button type="submit" class="feedback">
+        <img src="{% static 'img/nao-aprendi-icon.png' %}" height="25" width="25" alt=""><h6>Não Aprendi</h6>
+      </button>
+    </form>
+  </div>
+</div>

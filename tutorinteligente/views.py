@@ -20,7 +20,21 @@ def ambiente(request):
         if pergunta:
             contexto["pergunta"] = pergunta
             contexto["resposta"] = tutor.acao("estudante_perguntou", request.user, pergunta)
-    return render(request, "index.html", contexto)
+            _avisar_falha_ia(request, tutor)
+    return render(request, "index.html", _com_objetos_mostrados(contexto))
+
+
+def _com_objetos_mostrados(contexto):
+    """Ids dos objetos de ensino exibidos, para o 'Não Aprendi' não repetir."""
+    resposta = contexto.get("resposta") or []
+    objetos = getattr(resposta, "objetos", resposta)
+    contexto["objetos_mostrados"] = [o.id for o in objetos]
+    return contexto
+
+
+def _avisar_falha_ia(request, tutor):
+    if tutor.falha_ia:
+        messages.warning(request, "O tutor com IA está indisponível agora. Mostrando o conteúdo da base.")
 
 
 @login_required
@@ -38,18 +52,16 @@ def nao_aprendi(request):
     pergunta = request.POST.get("pergunta", "").strip()
     vistos = [int(i) for i in request.POST.getlist("objeto_visto") if i.isdigit()]
     resposta = tutor.acao("estudante_nao_aprendeu", request.user, pergunta, objetos_vistos=vistos)
+    _avisar_falha_ia(request, tutor)
     if resposta:
         messages.info(request, "Sem problema! Vamos tentar outra explicação.")
-    return render(
-        request,
-        "index.html",
-        {
-            "dados_estudante": tutor.acao("estudante_entrou", request.user),
-            "pergunta": pergunta,
-            "resposta": resposta,
-            "objetos_vistos": vistos,
-        },
-    )
+    contexto = {
+        "dados_estudante": tutor.acao("estudante_entrou", request.user),
+        "pergunta": pergunta,
+        "resposta": resposta,
+        "objetos_vistos": vistos,
+    }
+    return render(request, "index.html", _com_objetos_mostrados(contexto))
 
 
 def como_funciona(request):

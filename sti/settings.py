@@ -1,6 +1,7 @@
 """Configurações do projeto Sistema Tutor Inteligente (STI)."""
 
 import os
+import sys
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -82,6 +83,29 @@ LOGOUT_REDIRECT_URL = "entrar"
 STI_WIKIPEDIA_API = os.environ.get("STI_WIKIPEDIA_API", "https://pt.wikipedia.org/w/api.php")
 STI_USER_AGENT = os.environ.get("STI_USER_AGENT", "TutorInteligente/2.0 (projeto educacional open source)")
 STI_TIMEOUT = 10
+
+
+# Tutor com IA (Claude). Fica ativo quando há credencial da API: a variável
+# ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN ou um login feito com `ant auth login`.
+# STI_LLM=0 força o modo clássico; STI_LLM=1 força o modo com IA.
+def _llm_ativo():
+    escolha = os.environ.get("STI_LLM")
+    if escolha in ("0", "1"):
+        return escolha == "1"
+    if "test" in sys.argv:  # os testes nunca chamam a API de verdade
+        return False
+    return bool(
+        os.environ.get("ANTHROPIC_API_KEY")
+        or os.environ.get("ANTHROPIC_AUTH_TOKEN")
+        or (Path.home() / ".config" / "anthropic").is_dir()
+    )
+
+
+STI_LLM_ATIVO = _llm_ativo()
+STI_LLM_MODELO = os.environ.get("STI_LLM_MODELO", "claude-opus-5-5")
+STI_LLM_ESFORCO = os.environ.get("STI_LLM_ESFORCO", "medium")
+STI_LLM_MAX_ITERACOES = 4
+STI_LLM_TIMEOUT = 120
 
 LOGGING = {
     "version": 1,

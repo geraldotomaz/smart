@@ -1,17 +1,32 @@
-"""Agente Tutor: aplica as regras pedagógicas e coordena os agentes Aluno e Domínio."""
+"""Agente Tutor: aplica as regras pedagógicas e coordena os agentes Aluno e Domínio.
+
+Com credencial da API do Claude, a explicação é gerada pelo TutorLLM (RAG
+agêntico). Sem credencial, ou se a API falhar, o Tutor entrega os objetos de
+ensino do Domínio, como na versão clássica.
+"""
+
+import logging
+
+import anthropic
+from django.conf import settings
 
 from tutorinteligente.agentes.aluno import Aluno
 from tutorinteligente.agentes.dominio import Dominio
 from tutorinteligente.models import Estudante, Estudante_Estado
+
+logger = logging.getLogger(__name__)
 
 # Regra pedagógica: escolaridade do aluno -> nível do objeto de ensino.
 NIVEL_POR_ESCOLARIDADE = {Estudante.MEDIO: 1, Estudante.SUPERIOR: 2}
 
 
 class Tutor:
-    def __init__(self, aluno=None, dominio=None):
+    def __init__(self, aluno=None, dominio=None, tutor_llm=None):
         self.aluno = aluno or Aluno()
         self.dominio = dominio or Dominio()
+        self.tutor_llm = tutor_llm
+        self.usou_ia = False
+        self.falha_ia = False
 
     def acao(self, percepcao, usuario, pergunta=None, objetos_vistos=()):
         if percepcao == "estudante_entrou":
@@ -26,7 +41,9 @@ class Tutor:
         if percepcao == "estudante_nao_aprendeu":
             # Apresenta outro conteúdo, mais simples, no lugar do que o aluno não entendeu.
             self.aluno.acao("registrar_nao_aprendizado", usuario)
-            return self.responder_pergunta_estudante(pergunta, usuario, excluir=objetos_vistos)
+            return self.responder_pergunta_estudante(
+                pergunta, usuario, excluir=objetos_vistos, nao_entendeu=True
+            )
 
         raise ValueError(f"Percepção desconhecida: {percepcao}")
 
@@ -38,8 +55,20 @@ class Tutor:
             return 1
         return NIVEL_POR_ESCOLARIDADE.get(estudante.escolaridade, 1)
 
-    def responder_pergunta_estudante(self, pergunta, usuario, excluir=()):
+    def responder_pergunta_estudante(self, pergunta, usuario, excluir=(), nao_entendeu=False):
         if not pergunta or not pergunta.strip():
             return []
         nivel = self.selecionar_nivel(usuario)
+        if self.tutor_llm is not None or settings.STI_LLM_ATIVO:
+            try:
+                from tutorinteligente.agentes.tutor_llm import TutorLLM
+
+                tutor_llm = self.tutor_llm or TutorLLM(dominio=self.dominio)
+                estudante = self.aluno.acao("informar_dados_estudante", usuario)
+                resposta = tutor_llm.responder(estudante, pergunta, nivel, nao_entendeu=nao_entendeu)
+                self.usou_ia = True
+                return resposta
+            except anthropic.AnthropicError as erro:
+                logger.warning("Tutor com IA indisponível, usando o modo clássico: %s", erro)
+                self.falha_ia = True
         return self.dominio.acao("enviar_objeto_ensino", pergunta, nivel, excluir=excluir)

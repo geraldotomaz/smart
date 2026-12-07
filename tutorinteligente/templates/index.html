@@ -31,11 +31,31 @@
       </div>
 
       {% for mensagem in messages %}
-        <div class="alert alert-{% if mensagem.tags == 'success' %}success{% else %}info{% endif %}">{{ mensagem }}</div>
+        <div class="alert{% if mensagem.tags == 'success' %} alert-success{% elif mensagem.tags == 'info' %} alert-info{% endif %}">{{ mensagem }}</div>
       {% endfor %}
 
       <div class="row">
         <div class="span8" style="overflow: auto">
+          {% if resposta.explicacao %}
+            <div class="resposta well">{{ resposta.explicacao }}</div>
+            {% if resposta.fontes %}
+              <h4>Fontes</h4>
+              <ol>
+                {% for fonte in resposta.fontes %}
+                  <li>
+                    {% if fonte.url %}<a href="{{ fonte.url }}" target="_blank" rel="noopener">{{ fonte.titulo }}</a>{% else %}{{ fonte.titulo }} <small class="muted">(base do STI)</small>{% endif %}
+                    {% if "wikipedia.org" in fonte.url %}<small class="muted">(texto da Wikipedia, licença <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br" target="_blank" rel="noopener">CC BY-SA 4.0</a>)</small>{% endif %}
+                  </li>
+                {% endfor %}
+              </ol>
+            {% endif %}
+            {% if resposta.buscas %}
+              <p><small class="muted">O tutor pesquisou:
+                {% for busca in resposta.buscas %}{{ busca.rotulo }} "{{ busca.consulta }}" ({{ busca.resultados }} resultado{{ busca.resultados|pluralize }}){% if not forloop.last %}; {% endif %}{% endfor %}
+              </small></p>
+            {% endif %}
+            {% if not resposta.recusada %}{% include "_feedback.html" %}{% endif %}
+          {% else %}
           {% for item in resposta %}
             <h2>{{ item.titulo }}</h2>
 
@@ -53,30 +73,13 @@
               </small></p>
             {% endif %}
 
-            <div class="row" style="text-align: center; margin-top: 20px; margin-bottom: 40px;">
-              <div class="span8" style="background-color:#4194BB; padding: 10px 0; color:#FFFFFF">
-                <form action="{% url 'aprendi' %}" method="post" style="display:inline-block; margin: 0 20px;">
-                  {% csrf_token %}
-                  <button type="submit" class="feedback">
-                    <img src="{% static 'img/aprendi-icon.png' %}" height="25" width="25" alt=""><h6>Aprendi</h6>
-                  </button>
-                </form>
-                <form action="{% url 'nao_aprendi' %}" method="post" style="display:inline-block; margin: 0 20px;">
-                  {% csrf_token %}
-                  <input type="hidden" name="pergunta" value="{{ pergunta }}">
-                  {% for id in objetos_vistos %}<input type="hidden" name="objeto_visto" value="{{ id }}">{% endfor %}
-                  {% for objeto in resposta %}<input type="hidden" name="objeto_visto" value="{{ objeto.id }}">{% endfor %}
-                  <button type="submit" class="feedback">
-                    <img src="{% static 'img/nao-aprendi-icon.png' %}" height="25" width="25" alt=""><h6>Não Aprendi</h6>
-                  </button>
-                </form>
-              </div>
-            </div>
+            {% include "_feedback.html" %}
           {% empty %}
             {% if pergunta %}
               <div class="alert">Não encontrei {% if objetos_vistos %}outro {% endif %}conteúdo sobre "{{ pergunta }}". Tente usar outras palavras.</div>
             {% endif %}
           {% endfor %}
+          {% endif %}
         </div>
       </div>
     </div>

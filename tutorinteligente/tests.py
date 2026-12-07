@@ -167,3 +167,152 @@ class ViewsTest(TestCase):
         with mock.patch.object(Dominio, "consultar_wikipedia", return_value=pagina):
             resposta = self.client.post(reverse("ambiente"), {"pergunta": "teste"})
         self.assertNotContains(resposta, "<script>alert(1)</script>")
+
+
+# ---------------------------------------------------------------------------
+# Tutor com IA: um cliente falso imita a API do Claude. Nenhuma chamada real.
+# ---------------------------------------------------------------------------
+from types import SimpleNamespace as NS
+
+import anthropic
+from django.test import override_settings
+
+from tutorinteligente.agentes.tutor_llm import TutorLLM
+
+
+def _resposta(stop_reason, *blocos, model="claude-opus-5-5"):
+    uso = NS(input_tokens=100, output_tokens=50, cache_read_input_tokens=0, cache_creation_input_tokens=0)
+    return NS(stop_reason=stop_reason, content=list(blocos), model=model, usage=uso)
+
+
+def _usa_ferramenta(nome, consulta, id_="t1"):
+    return NS(type="tool_use", id=id_, name=nome, input={"consulta": consulta})
+
+
+def _texto(texto, *citacoes):
+    return NS(type="text", text=texto, citations=list(citacoes) or None)
+
+
+def _citacao(source, title, cited_text):
+    return NS(type="search_result_location", source=source, title=title, cited_text=cited_text)
+
+
+class ClaudeFalso:
+    """Devolve as respostas programadas, na ordem, e guarda cada pedido."""
+
+    def __init__(self, *respostas, erro=None):
+        self.respostas = list(respostas)
+        self.pedidos = []
+        self.erro = erro
+        self.beta = NS(messages=NS(create=self._create))
+
+    def _create(self, **pedido):
+        self.pedidos.append({**pedido, "messages": list(pedido["messages"])})
+        if self.erro:
+            raise self.erro
+        return self.respostas.pop(0)
+
+
+class TutorLLMTest(TestCase):
+    def setUp(self):
+        self.usuario = User.objects.create_user("lia", password="senha-forte-123", first_name="Lia")
+        self.estudante = Aluno().acao("informar_dados_estudante", self.usuario)
+
+    def test_busca_na_wikipedia_e_cita_a_fonte(self):
+        claude = ClaudeFalso(
+            _resposta("tool_use", _usa_ferramenta("buscar_base_conhecimento", "fotossíntese", "t1")),
+            _resposta("tool_use", _usa_ferramenta("buscar_wikipedia", "fotossíntese", "t2")),
+            _resposta(
+                "end_turn",
+                _texto("Fotossíntese é como a planta cozinha o próprio alimento com luz.",
+                       _citacao(PAGINA_WIKIPEDIA["fullurl"], "Fotossíntese", "processo físico-químico")),
+                _texto(" Você sabe dizer de onde vem a energia?"),
+            ),
+        )
+        with mock.patch.object(Dominio, "consultar_wikipedia", return_value=PAGINA_WIKIPEDIA):
+            resposta = TutorLLM(client=claude).responder(self.estudante, "O que é fotossíntese?", nivel=1)
+
+        self.assertEqual(
+            resposta.explicacao,
+            "Fotossíntese é como a planta cozinha o próprio alimento com luz. [1] Você sabe dizer de onde vem a energia?",
+        )
+        self.assertEqual([(f.numero, f.titulo, f.url) for f in resposta.fontes],
+                         [(1, "Fotossíntese", PAGINA_WIKIPEDIA["fullurl"])])
+        self.assertEqual([(b.rotulo, b.resultados) for b in resposta.buscas],
+                         [("base do STI", 0), ("Wikipedia", 1)])
+        self.assertEqual([o.titulo for o in resposta.objetos], ["Fotossíntese"])
+        self.assertEqual(resposta.uso["input_tokens"], 300)
+
+        # O resultado da Wikipedia volta ao modelo como search_result com citações.
+        resultado = claude.pedidos[2]["messages"][-1]["content"][0]
+        self.assertEqual(resultado["tool_use_id"], "t2")
+        bloco = resultado["content"][0]
+        self.assertEqual((bloco["type"], bloco["title"], bloco["citations"]),
+                         ("search_result", "Fotossíntese", {"enabled": True}))
+        # O perfil do aluno vai na mensagem, não no prompt de sistema (mantém o cache).
+        self.assertIn("Lia, Ensino médio, QI 0", claude.pedidos[0]["messages"][0]["content"])
+        self.assertEqual(claude.pedidos[0]["model"], "claude-opus-5-5")
+        self.assertEqual(claude.pedidos[0]["fallbacks"], "default")
+
+    def test_ultima_volta_proibe_novas_buscas(self):
+        buscas = [_resposta("tool_use", _usa_ferramenta("buscar_base_conhecimento", "x", f"t{i}")) for i in range(3)]
+        claude = ClaudeFalso(*buscas, _resposta("end_turn", _texto("Não achei fontes sobre isso.")))
+        resposta = TutorLLM(client=claude).responder(self.estudante, "x", nivel=1)
+        self.assertEqual([p["tool_choice"]["type"] for p in claude.pedidos], ["auto", "auto", "auto", "none"])
+        self.assertEqual(resposta.explicacao, "Não achei fontes sobre isso.")
+
+    def test_recusa_vira_mensagem_amigavel(self):
+        claude = ClaudeFalso(_resposta("refusal"))
+        resposta = TutorLLM(client=claude).responder(self.estudante, "pedido ruim", nivel=1)
+        self.assertTrue(resposta.recusada)
+        self.assertIn("Não posso ajudar", resposta.explicacao)
+
+    def test_nao_entendeu_pede_explicacao_mais_simples(self):
+        claude = ClaudeFalso(_resposta("end_turn", _texto("Pense numa cozinha...")))
+        TutorLLM(client=claude).responder(self.estudante, "fotossíntese", nivel=1, nao_entendeu=True)
+        self.assertIn("não entendeu a explicação anterior", claude.pedidos[0]["messages"][0]["content"])
+
+    def test_consulta_vazia_volta_como_erro_para_o_modelo(self):
+        claude = ClaudeFalso(
+            _resposta("tool_use", _usa_ferramenta("buscar_wikipedia", "  ")),
+            _resposta("end_turn", _texto("ok")),
+        )
+        TutorLLM(client=claude).responder(self.estudante, "x", nivel=1)
+        self.assertTrue(claude.pedidos[1]["messages"][-1]["content"][0]["is_error"])
+
+
+class TutorComIATest(TestCase):
+    def setUp(self):
+        self.usuario = User.objects.create_user("rui", password="senha-forte-123")
+        self.client.login(username="rui", password="senha-forte-123")
+
+    def _post(self, claude, pergunta="fotossíntese"):
+        with mock.patch("tutorinteligente.agentes.tutor_llm.anthropic.Anthropic", return_value=claude), \
+                mock.patch.object(Dominio, "consultar_wikipedia", return_value=PAGINA_WIKIPEDIA):
+            return self.client.post(reverse("ambiente"), {"pergunta": pergunta})
+
+    @override_settings(STI_LLM_ATIVO=True)
+    def test_tela_mostra_explicacao_fontes_e_buscas(self):
+        claude = ClaudeFalso(
+            _resposta("tool_use", _usa_ferramenta("buscar_wikipedia", "fotossíntese")),
+            _resposta("end_turn", _texto("A planta usa luz.",
+                                         _citacao(PAGINA_WIKIPEDIA["fullurl"], "Fotossíntese", "luz"))),
+        )
+        resposta = self._post(claude)
+        self.assertContains(resposta, "A planta usa luz. [1]")
+        self.assertContains(resposta, f'href="{PAGINA_WIKIPEDIA["fullurl"]}"')
+        self.assertContains(resposta, 'Wikipedia "fotossíntese" (1 resultado)')
+        self.assertContains(resposta, "Não Aprendi")
+
+    @override_settings(STI_LLM_ATIVO=True)
+    def test_falha_da_api_cai_no_modo_classico(self):
+        claude = ClaudeFalso(erro=anthropic.AnthropicError("sem credencial"))
+        resposta = self._post(claude)
+        self.assertContains(resposta, "O tutor com IA está indisponível")
+        self.assertContains(resposta, "Fotossíntese é um processo físico-químico.")
+
+    @override_settings(STI_LLM_ATIVO=True)
+    def test_explicacao_da_ia_e_escapada(self):
+        claude = ClaudeFalso(_resposta("end_turn", _texto("<script>alert(1)</script>")))
+        resposta = self._post(claude)
+        self.assertNotContains(resposta, "<script>alert(1)</script>")
