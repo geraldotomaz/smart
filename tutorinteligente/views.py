@@ -9,7 +9,7 @@ from tutorinteligente.agentes.aluno import QI_POR_APRENDIZADO
 from tutorinteligente.agentes.tutor import Tutor
 from tutorinteligente.forms import CadastroForm
 from tutorinteligente.materiais import MaterialInvalido, salvar_material
-from tutorinteligente.models import Material
+from tutorinteligente.models import Interacao, Material
 
 
 # Ambiente (Agente Interface): o aluno faz perguntas e recebe objetos de ensino.
@@ -24,6 +24,7 @@ def ambiente(request):
             contexto["pergunta"] = pergunta
             contexto["resposta"] = tutor.acao("estudante_perguntou", request.user, pergunta)
             contexto["trechos"] = tutor.trechos
+            contexto["interacao"] = tutor.interacao
             _avisar_falha_ia(request, tutor)
     return render(request, "index.html", _com_objetos_mostrados(contexto))
 
@@ -44,9 +45,21 @@ def _avisar_falha_ia(request, tutor):
 @login_required
 @require_POST
 def aprendi(request):
+    interacao = _interacao_do_aluno(request)
+    if interacao is not None:
+        interacao.resultado = Interacao.APRENDI
+        interacao.save(update_fields=["resultado"])
     Tutor().acao("estudante_aprendeu", request.user)
     messages.success(request, f"Muito bem! Você ganhou {QI_POR_APRENDIZADO} pontos de QI.")
     return redirect("ambiente")
+
+
+def _interacao_do_aluno(request):
+    """A pergunta a que o feedback se refere; filtrada pelo dono."""
+    id_ = request.POST.get("interacao", "")
+    if not id_.isdigit():
+        return None
+    return Interacao.objects.filter(id=int(id_), estudante__usuario=request.user).first()
 
 
 @login_required
@@ -55,6 +68,10 @@ def nao_aprendi(request):
     tutor = Tutor()
     pergunta = request.POST.get("pergunta", "").strip()
     vistos = [int(i) for i in request.POST.getlist("objeto_visto") if i.isdigit()]
+    anterior = _interacao_do_aluno(request)
+    if anterior is not None:
+        anterior.resultado = Interacao.NAO_APRENDI
+        anterior.save(update_fields=["resultado"])
     resposta = tutor.acao("estudante_nao_aprendeu", request.user, pergunta, objetos_vistos=vistos)
     _avisar_falha_ia(request, tutor)
     if resposta:
@@ -64,6 +81,8 @@ def nao_aprendi(request):
         "pergunta": pergunta,
         "resposta": resposta,
         "objetos_vistos": vistos,
+        "trechos": tutor.trechos,
+        "interacao": tutor.interacao,
     }
     return render(request, "index.html", _com_objetos_mostrados(contexto))
 
@@ -106,6 +125,37 @@ def apagar_material(request, material_id):
     material.delete()
     messages.success(request, f"{nome} apagado.")
     return redirect("meus_materiais")
+
+
+@login_required
+def desempenho(request):
+    """Relatório de desempenho do aluno (um dos objetivos do TCC de 2013)."""
+    estudante = Tutor().acao("estudante_entrou", request.user)
+    interacoes = estudante.interacoes.select_related("conceito", "avaliacao")
+    avaliacoes = [i.avaliacao for i in interacoes if hasattr(i, "avaliacao") and i.avaliacao.respondida_em]
+    conhecimentos = list(estudante.conhecimentos.select_related("conceito"))
+    return render(request, "desempenho.html", {
+        "dados_estudante": estudante,
+        "interacoes": interacoes[:50],
+        "total": interacoes.count(),
+        "aprendi": interacoes.filter(resultado=Interacao.APRENDI).count(),
+        "nao_aprendi": interacoes.filter(resultado=Interacao.NAO_APRENDI).count(),
+        "acertos": sum(a.acertos for a in avaliacoes),
+        "questoes": sum(len(a.perguntas) for a in avaliacoes),
+        "domina": [c for c in conhecimentos if c.situacao == "domina"],
+        "dificuldades": [c for c in conhecimentos if c.situacao == "dificuldade"],
+        "estudando": [c for c in conhecimentos if c.situacao == "estudando"],
+    })
+
+
+@login_required
+@require_POST
+def apagar_historico(request):
+    estudante = Tutor().acao("estudante_entrou", request.user)
+    estudante.interacoes.all().delete()
+    estudante.conhecimentos.all().delete()
+    messages.success(request, "Seu histórico e sua memória de estudos foram apagados.")
+    return redirect("desempenho")
 
 
 def como_funciona(request):

@@ -13,6 +13,8 @@ import re
 
 import anthropic
 
+from tutorinteligente.agentes.tutor_llm import textos_das_fontes  # noqa: F401 (usado pelo executor)
+
 MODELO_JUIZ = "claude-sonnet-5-5"
 
 # Critérios que se aplicam a cada categoria de caso.
@@ -139,27 +141,6 @@ def nota_final(categoria, automaticas, do_juiz):
     notas = {c: todas[c] for c in aplicaveis}
     notas["aprovado"] = 1.0 if all(v == 1.0 for v in notas.values()) else 0.0
     return notas
-
-
-def textos_das_fontes(mensagens):
-    """Extrai os textos que o tutor recebeu (buscas e materiais do aluno), para o juiz."""
-    partes = []
-
-    def adicionar(bloco):
-        if isinstance(bloco, dict) and bloco.get("type") == "search_result":
-            texto = "\n".join(t["text"] for t in bloco["content"])
-            partes.append(f"[{bloco['title']}] ({bloco['source']})\n{texto}")
-
-    for mensagem in mensagens:
-        if mensagem["role"] != "user" or isinstance(mensagem["content"], str):
-            continue
-        for bloco in mensagem["content"]:
-            adicionar(bloco)  # materiais do aluno enviados inteiros na mensagem
-            if isinstance(bloco, dict) and bloco.get("type") == "tool_result" \
-                    and not isinstance(bloco.get("content"), str):
-                for interno in bloco.get("content") or []:
-                    adicionar(interno)
-    return "\n\n".join(partes)
 
 
 def cliente():

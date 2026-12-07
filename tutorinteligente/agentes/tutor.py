@@ -30,6 +30,7 @@ class Tutor:
         self.falha_ia = False
         self.erro_ia = None
         self.trechos = []  # modo clássico: páginas dos materiais do aluno
+        self.interacao = None  # registro desta pergunta no histórico do aluno
 
     def acao(self, percepcao, usuario, pergunta=None, objetos_vistos=()):
         if percepcao == "estudante_entrou":
@@ -61,6 +62,17 @@ class Tutor:
     def responder_pergunta_estudante(self, pergunta, usuario, excluir=(), nao_entendeu=False):
         if not pergunta or not pergunta.strip():
             return []
+        resposta = self._responder(pergunta, usuario, excluir, nao_entendeu)
+        dados = {"pergunta": pergunta.strip()[:500], "nao_entendeu": nao_entendeu, "com_ia": self.usou_ia}
+        if self.usou_ia:
+            from tutorinteligente.agentes.tutor_llm import textos_das_fontes
+
+            dados["explicacao"] = resposta.explicacao
+            dados["fontes_texto"] = textos_das_fontes(resposta.mensagens)[:30000]
+        self.interacao = self.aluno.acao("registrar_interacao", usuario, **dados)
+        return resposta
+
+    def _responder(self, pergunta, usuario, excluir, nao_entendeu):
         nivel = self.selecionar_nivel(usuario)
         if self.tutor_llm is not None or settings.STI_LLM_ATIVO:
             try:

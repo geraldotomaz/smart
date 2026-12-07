@@ -180,3 +180,104 @@ class TrechoMaterial(models.Model):
 
         self.tokens = " ".join(tokenizar(self.texto_indexado))
         super().save(*args, **kwargs)
+
+
+class Conceito(models.Model):
+    """Nó do grafo de pré-requisitos ("limite" vem antes de "derivada").
+
+    O grafo é compartilhado por todos os alunos. Professores editam no admin;
+    a IA também propõe conceitos e pré-requisitos (origem "ia").
+    """
+
+    nome = models.CharField(max_length=60, unique=True, verbose_name="Nome")
+    prerequisitos = models.ManyToManyField(
+        "self", through="PreRequisito", through_fields=("conceito", "requisito"),
+        symmetrical=False, related_name="dependentes", blank=True, verbose_name="Pré-requisitos",
+    )
+
+    class Meta:
+        db_table = "sti_conceito"
+        ordering = ["nome"]
+
+    def __str__(self):
+        return self.nome
+
+
+class PreRequisito(models.Model):
+    ORIGENS = [("professor", "Professor"), ("ia", "IA")]
+
+    conceito = models.ForeignKey(Conceito, on_delete=models.CASCADE, related_name="arestas_requisito")
+    requisito = models.ForeignKey(Conceito, on_delete=models.CASCADE, related_name="arestas_dependente")
+    origem = models.CharField(max_length=10, choices=ORIGENS, default="professor")
+
+    class Meta:
+        db_table = "sti_prerequisito"
+        unique_together = [("conceito", "requisito")]
+        verbose_name = "Pré-requisito"
+
+
+class Interacao(models.Model):
+    """Histórico: cada pergunta do aluno, a resposta e o que ele achou dela."""
+
+    APRENDI, NAO_APRENDI = "aprendi", "nao_aprendi"
+    RESULTADOS = [(APRENDI, "Aprendi"), (NAO_APRENDI, "Não aprendi")]
+
+    estudante = models.ForeignKey(Estudante, on_delete=models.CASCADE, related_name="interacoes")
+    pergunta = models.CharField(max_length=500)
+    com_ia = models.BooleanField(default=False)
+    nao_entendeu = models.BooleanField(default=False)
+    explicacao = models.TextField(blank=True)
+    fontes_texto = models.TextField(blank=True)  # textos usados pelo tutor, para gerar a avaliação
+    conceito = models.ForeignKey(Conceito, null=True, blank=True, on_delete=models.SET_NULL)
+    resultado = models.CharField(max_length=12, choices=RESULTADOS, blank=True)
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "sti_interacao"
+        ordering = ["-criado_em"]
+
+
+class ConhecimentoAluno(models.Model):
+    """Memória do aluno sobre um conceito: o que ele domina e onde tem dificuldade."""
+
+    estudante = models.ForeignKey(Estudante, on_delete=models.CASCADE, related_name="conhecimentos")
+    conceito = models.ForeignKey(Conceito, on_delete=models.CASCADE)
+    aprendi = models.PositiveIntegerField(default=0)
+    nao_aprendi = models.PositiveIntegerField(default=0)
+    acertos = models.PositiveIntegerField(default=0)
+    questoes = models.PositiveIntegerField(default=0)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "sti_conhecimento_aluno"
+        unique_together = [("estudante", "conceito")]
+        ordering = ["-atualizado_em"]
+
+    @property
+    def situacao(self):
+        """'domina', 'dificuldade' ou 'estudando'."""
+        if self.questoes:
+            taxa = self.acertos / self.questoes
+            if taxa >= 0.7:
+                return "domina"
+            if taxa < 0.5:
+                return "dificuldade"
+            return "estudando"
+        if self.nao_aprendi > self.aprendi:
+            return "dificuldade"
+        return "estudando"
+
+
+class Avaliacao(models.Model):
+    """Perguntas de múltipla escolha geradas depois do 'Aprendi'. As respostas certas ficam só aqui."""
+
+    interacao = models.OneToOneField(Interacao, on_delete=models.CASCADE, related_name="avaliacao")
+    perguntas = models.JSONField()
+    respostas = models.JSONField(null=True, blank=True)
+    acertos = models.PositiveIntegerField(default=0)
+    qi_ganho = models.IntegerField(default=0)
+    criada_em = models.DateTimeField(auto_now_add=True)
+    respondida_em = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "sti_avaliacao"

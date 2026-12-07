@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block conteudo %}
+<div class="container">
+  <h2>Meu desempenho</h2>
+  {% for mensagem in messages %}
+    <div class="alert{% if mensagem.tags == 'success' %} alert-success{% endif %}">{{ mensagem }}</div>
+  {% endfor %}
+
+  <div class="row">
+    <div class="span3 well"><h4>QI</h4><p class="lead">{{ dados_estudante.qi }}</p></div>
+    <div class="span3 well"><h4>Perguntas</h4><p class="lead">{{ total }}</p>
+      <small>{{ aprendi }} aprendi · {{ nao_aprendi }} não aprendi</small></div>
+    <div class="span3 well"><h4>Avaliações</h4>
+      <p class="lead">{% if questoes %}{{ acertos }} de {{ questoes }}{% else %}-{% endif %}</p>
+      <small>acertos nas perguntas de verificação</small></div>
+  </div>
+
+  {% if domina or dificuldades or estudando %}
+    <h3>Conceitos</h3>
+    <div class="row">
+      <div class="span4"><h4>Domina</h4>
+        <ul>{% for c in domina %}<li>{{ c.conceito }}</li>{% empty %}<li class="muted">ainda nenhum</li>{% endfor %}</ul></div>
+      <div class="span4"><h4>Dificuldades</h4>
+        <ul>{% for c in dificuldades %}<li>{{ c.conceito }}{% for r in c.conceito.prerequisitos.all %}{% if forloop.first %} <small class="muted">(reveja: {% endif %}{{ r }}{% if forloop.last %}){% else %}, {% endif %}</small>{% endfor %}</li>{% empty %}<li class="muted">nenhuma</li>{% endfor %}</ul></div>
+      <div class="span4"><h4>Estudando</h4>
+        <ul>{% for c in estudando %}<li>{{ c.conceito }}</li>{% empty %}<li class="muted">-</li>{% endfor %}</ul></div>
+    </div>
+  {% endif %}
+
+  <h3>Histórico</h3>
+  {% if interacoes %}
+    <table class="table table-condensed">
+      <thead><tr><th>Data</th><th>Pergunta</th><th>Conceito</th><th>Resultado</th><th>Avaliação</th></tr></thead>
+      <tbody>
+        {% for i in interacoes %}
+          <tr>
+            <td>{{ i.criado_em|date:"d/m/Y H:i" }}</td>
+            <td>{{ i.pergunta }}{% if i.nao_entendeu %} <small class="muted">(nova explicação)</small>{% endif %}</td>
+            <td>{{ i.conceito|default:"" }}</td>
+            <td>{{ i.get_resultado_display }}</td>
+            <td>{% if i.avaliacao.respondida_em %}{{ i.avaliacao.acertos }}/{{ i.avaliacao.perguntas|length }}{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if total > 50 %}<p class="muted">Mostrando as 50 mais recentes de {{ total }}.</p>{% endif %}
+    <form action="{% url 'apagar_historico' %}" method="post">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-small">Apagar meu histórico e minha memória de estudos</button>
+      <small class="muted">O QI e os materiais continuam.</small>
+    </form>
+  {% else %}
+    <p class="muted">Você ainda não fez perguntas.</p>
+  {% endif %}
+</div>
+{% endblock %}

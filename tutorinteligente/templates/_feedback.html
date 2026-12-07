@@ -3,6 +3,7 @@
   <div class="span8" style="background-color:#4194BB; padding: 10px 0; color:#FFFFFF">
     <form action="{% url 'aprendi' %}" method="post" style="display:inline-block; margin: 0 20px;">
       {% csrf_token %}
+      {% if interacao %}<input type="hidden" name="interacao" value="{{ interacao.id }}">{% endif %}
       <button type="submit" class="feedback">
         <img src="{% static 'img/aprendi-icon.png' %}" height="25" width="25" alt=""><h6>Aprendi</h6>
       </button>
@@ -10,6 +11,7 @@
     <form action="{% url 'nao_aprendi' %}" method="post" style="display:inline-block; margin: 0 20px;">
       {% csrf_token %}
       <input type="hidden" name="pergunta" value="{{ pergunta }}">
+      {% if interacao %}<input type="hidden" name="interacao" value="{{ interacao.id }}">{% endif %}
       {% for id in objetos_vistos %}<input type="hidden" name="objeto_visto" value="{{ id }}">{% endfor %}
       {% for id in objetos_mostrados %}<input type="hidden" name="objeto_visto" value="{{ id }}">{% endfor %}
       <button type="submit" class="feedback">

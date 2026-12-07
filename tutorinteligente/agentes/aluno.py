@@ -1,12 +1,12 @@
 """Agente Aluno: guarda e informa as características e o desempenho do aluno."""
 
-from tutorinteligente.models import Estudante, Estudante_Estado
+from tutorinteligente.models import Estudante, Estudante_Estado, Interacao
 
 QI_POR_APRENDIZADO = 10
 
 
 class Aluno:
-    def acao(self, percepcao, usuario):
+    def acao(self, percepcao, usuario, **dados):
         if percepcao == "informar_nivel_estudante":
             return self.procurar_dados_estudante(usuario).escolaridade
 
@@ -21,6 +21,9 @@ class Aluno:
 
         if percepcao == "registrar_nao_aprendizado":
             return self.registrar_feedback(usuario, aprendeu=False)
+
+        if percepcao == "registrar_interacao":
+            return Interacao.objects.create(estudante=self.procurar_dados_estudante(usuario), **dados)
 
         raise ValueError(f"Percepção desconhecida: {percepcao}")
 

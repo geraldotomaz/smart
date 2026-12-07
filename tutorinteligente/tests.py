@@ -886,3 +886,52 @@ class ContextoTest(TestCase):
         resultados = claude.pedidos[1]["messages"][-1]["content"][0]["content"]
         self.assertEqual(len(resultados), 1)  # uma página, citada uma vez
         self.assertGreater(len(resultados[0]["content"]), 1)  # com vários trechos
+
+
+# ---------------------------------------------------------------------------
+# Fase 4: histórico, desempenho, grafo de pré-requisitos, avaliação e memória
+# ---------------------------------------------------------------------------
+from tutorinteligente.models import Conceito, ConhecimentoAluno, Interacao
+
+
+class HistoricoTest(TestCase):
+    def setUp(self):
+        self.usuario = User.objects.create_user("ana", password="senha-forte-123", first_name="Ana")
+        self.client.force_login(self.usuario)
+        Objeto_Ensino.objects.create(titulo="Fotossíntese", introducao="A planta usa luz.", tags="fotossintese", nivel=1)
+
+    def _perguntar(self):
+        self.client.post(reverse("ambiente"), {"pergunta": "fotossíntese"})
+        return Interacao.objects.latest("criado_em")
+
+    def test_pergunta_vira_historico_e_feedback_marca_resultado(self):
+        interacao = self._perguntar()
+        self.assertEqual((interacao.pergunta, interacao.com_ia, interacao.resultado), ("fotossíntese", False, ""))
+        self.client.post(reverse("aprendi"), {"interacao": interacao.id})
+        interacao.refresh_from_db()
+        self.assertEqual(interacao.resultado, Interacao.APRENDI)
+
+    def test_nao_aprendi_marca_a_anterior_e_registra_nova(self):
+        interacao = self._perguntar()
+        with mock.patch.object(Dominio, "consultar_wikipedia", return_value=None):
+            self.client.post(reverse("nao_aprendi"), {"interacao": interacao.id, "pergunta": "fotossíntese"})
+        interacao.refresh_from_db()
+        self.assertEqual(interacao.resultado, Interacao.NAO_APRENDI)
+        self.assertTrue(Interacao.objects.filter(nao_entendeu=True).exists())
+
+    def test_feedback_nao_altera_historico_de_outro_aluno(self):
+        outro = User.objects.create_user("beto", password="x")
+        alheia = Interacao.objects.create(estudante=Aluno().acao("informar_dados_estudante", outro), pergunta="x")
+        self.client.post(reverse("aprendi"), {"interacao": alheia.id})
+        alheia.refresh_from_db()
+        self.assertEqual(alheia.resultado, "")
+
+    def test_desempenho_mostra_historico_e_apaga(self):
+        interacao = self._perguntar()
+        self.client.post(reverse("aprendi"), {"interacao": interacao.id})
+        pagina = self.client.get(reverse("desempenho"))
+        self.assertContains(pagina, "fotossíntese")
+        self.assertContains(pagina, "1 aprendi")
+        self.client.post(reverse("apagar_historico"))
+        self.assertFalse(Interacao.objects.exists())
+        self.assertEqual(Aluno().acao("informar_dados_estudante", self.usuario).qi, QI_POR_APRENDIZADO)
