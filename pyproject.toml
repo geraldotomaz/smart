@@ -1,0 +1,24 @@
+[project]
+name = "tutorinteligente"
+version = "2.0.0"
+description = "Sistema Tutor Inteligente: TCC de 2013 (Estácio de Sá) modernizado com Django e Claude"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+# As dependências ficam em requirements.txt (e requirements-busca.txt, opcional).
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["legado", "tutorinteligente/migrations", "tutorinteligente/static"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "DJ"]
+ignore = [
+    "E731",   # lambda atribuída a nome: usada de propósito em callbacks curtos
+    "DJ001",  # CharField/TextField com null: não usamos, mas o modelo legado tem
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["tutorinteligente", "sti"]

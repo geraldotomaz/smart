@@ -62,7 +62,8 @@ def gerar(interacao, client=None):
     if not interacao.explicacao.strip():
         raise QuizIndisponivel("sem explicação")
     escolaridade = {"Medio": "Ensino médio", "Superior": "Ensino superior"}.get(
-        interacao.estudante.escolaridade, interacao.estudante.escolaridade)
+        interacao.estudante.escolaridade, interacao.estudante.escolaridade
+    )
     conteudo = (
         f"<escolaridade>{escolaridade}</escolaridade>\n"
         f"<pergunta_do_aluno>{interacao.pergunta}</pergunta_do_aluno>\n"
@@ -97,17 +98,25 @@ def validar(dados):
         alternativas = [str(a).strip() for a in item.get("alternativas", [])]
         correta = item.get("correta")
         enunciado = str(item.get("enunciado", "")).strip()
-        if (not enunciado or len(alternativas) != 4 or not all(alternativas)
-                or len(set(alternativas)) != 4 or not isinstance(correta, int) or not 0 <= correta < 4):
+        if (
+            not enunciado
+            or len(alternativas) != 4
+            or not all(alternativas)
+            or len(set(alternativas)) != 4
+            or not isinstance(correta, int)
+            or not 0 <= correta < 4
+        ):
             continue
         # Embaralha: modelos tendem a pôr a certa sempre na mesma posição.
         ordem = random.sample(range(4), 4)
-        perguntas.append({
-            "enunciado": enunciado[:500],
-            "alternativas": [alternativas[i][:300] for i in ordem],
-            "correta": ordem.index(correta),
-            "explicacao": str(item.get("explicacao", "")).strip()[:500],
-        })
+        perguntas.append(
+            {
+                "enunciado": enunciado[:500],
+                "alternativas": [alternativas[i][:300] for i in ordem],
+                "correta": ordem.index(correta),
+                "explicacao": str(item.get("explicacao", "")).strip()[:500],
+            }
+        )
     if len(perguntas) < 2:
         raise QuizIndisponivel("perguntas inválidas")
     return perguntas
@@ -116,7 +125,7 @@ def validar(dados):
 def corrigir(perguntas, escolhas):
     """escolhas: lista de índices (ou None). Devolve (acertos, detalhes por pergunta)."""
     detalhes, acertos = [], 0
-    for pergunta, escolha in zip(perguntas, escolhas):
+    for pergunta, escolha in zip(perguntas, escolhas, strict=False):
         certo = escolha == pergunta["correta"]
         acertos += certo
         detalhes.append({**pergunta, "escolha": escolha, "certo": certo})

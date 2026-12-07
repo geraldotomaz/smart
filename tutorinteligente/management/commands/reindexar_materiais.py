@@ -15,8 +15,12 @@ from django.db.models import Q
 from tutorinteligente import busca, contexto, embeddings
 from tutorinteligente.models import Material, PaginaMaterial, TrechoMaterial
 
-PRECOS_HAIKU = {"input_tokens": 0.10, "output_tokens": 0.50, "cache_read_input_tokens": 0.01,
-                "cache_creation_input_tokens": 0.125}  # US$ por milhão de tokens (prompt até 100 mil tokens)
+PRECOS_HAIKU = {
+    "input_tokens": 0.10,
+    "output_tokens": 0.50,
+    "cache_read_input_tokens": 0.01,
+    "cache_creation_input_tokens": 0.125,
+}  # US$ por milhão de tokens (prompt até 100 mil tokens)
 
 
 class Command(BaseCommand):
@@ -38,16 +42,21 @@ class Command(BaseCommand):
             for material in sem:
                 uso = contexto.contextualizar(material)
                 custo = sum(uso[k] * p for k, p in PRECOS_HAIKU.items()) / 1e6
-                self.stdout.write(f"Contexto de {material}: {uso['chamadas']} chamadas, {uso['falhas']} falhas, "
-                                  f"cache lido {uso['cache_read_input_tokens']} tokens, ~US$ {custo:.4f}")
+                self.stdout.write(
+                    f"Contexto de {material}: {uso['chamadas']} chamadas, {uso['falhas']} falhas, "
+                    f"cache lido {uso['cache_read_input_tokens']} tokens, ~US$ {custo:.4f}"
+                )
 
         if not embeddings.disponivel():
             self.stdout.write("Busca semântica indisponível (instale requirements-busca.txt); seguindo só com BM25.")
             return
-        pendentes = list(TrechoMaterial.objects.filter(
-            Q(embedding__isnull=True) | ~Q(modelo_embedding=settings.STI_EMBEDDINGS_MODELO)))
+        pendentes = list(
+            TrechoMaterial.objects.filter(
+                Q(embedding__isnull=True) | ~Q(modelo_embedding=settings.STI_EMBEDDINGS_MODELO)
+            )
+        )
         if opcoes["contexto"]:  # o contexto muda o texto indexado: recalcula tudo
             pendentes = list(TrechoMaterial.objects.all())
         for inicio in range(0, len(pendentes), 256):
-            embeddings.indexar(pendentes[inicio:inicio + 256])
+            embeddings.indexar(pendentes[inicio : inicio + 256])
         self.stdout.write(f"Embeddings calculados: {len(pendentes)} ({settings.STI_EMBEDDINGS_MODELO})")

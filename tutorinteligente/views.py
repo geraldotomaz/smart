@@ -74,16 +74,20 @@ def _chat(request, tutor=None):
     if request.method == "POST" and request.resolver_match.url_name == "ambiente":
         pergunta = request.POST.get("pergunta", "").strip()
         if pergunta:
-            tutor.acao("estudante_perguntou", request.user, pergunta,
-                       conversa=_conversa_atual(estudante, criar=True))
+            tutor.acao("estudante_perguntou", request.user, pergunta, conversa=_conversa_atual(estudante, criar=True))
             _avisar_falha_ia(request, tutor)
     conversa = _conversa_atual(estudante)
     turnos = list(conversa.turnos.select_related("avaliacao").order_by("criado_em")) if conversa else []
     for i, turno in enumerate(turnos):
         _preparar(turno, ultimo=i == len(turnos) - 1)
-    return render(request, "conversa.html", {
-        "dados_estudante": tutor.acao("estudante_entrou", request.user), "turnos": turnos,
-    })
+    return render(
+        request,
+        "conversa.html",
+        {
+            "dados_estudante": tutor.acao("estudante_entrou", request.user),
+            "turnos": turnos,
+        },
+    )
 
 
 @login_required
@@ -116,17 +120,24 @@ def conversa_enviar(request):
         try:
             tutor = Tutor()
             estudante = tutor.acao("estudante_entrou", request.user)
-            conversa = (anterior.conversa if anterior and anterior.conversa_id
-                        else _conversa_atual(estudante, criar=True))
+            conversa = (
+                anterior.conversa if anterior and anterior.conversa_id else _conversa_atual(estudante, criar=True)
+            )
             evento = lambda tipo, dados: fila.put((tipo, dados))  # noqa: E731
             if nao_entendeu:
-                tutor.acao("estudante_nao_aprendeu", request.user, pergunta, objetos_vistos=vistos,
-                           interacao=anterior, conversa=conversa, ao_evento=evento)
+                tutor.acao(
+                    "estudante_nao_aprendeu",
+                    request.user,
+                    pergunta,
+                    objetos_vistos=vistos,
+                    interacao=anterior,
+                    conversa=conversa,
+                    ao_evento=evento,
+                )
             else:
                 tutor.acao("estudante_perguntou", request.user, pergunta, conversa=conversa, ao_evento=evento)
             html = render_to_string("_turno.html", {"turno": _preparar(tutor.interacao, ultimo=True)}, request)
-            aviso = ("O tutor com IA está indisponível agora. Mostrando o conteúdo da base."
-                     if tutor.falha_ia else "")
+            aviso = "O tutor com IA está indisponível agora. Mostrando o conteúdo da base." if tutor.falha_ia else ""
             fila.put(("fim", {"html": html, "aviso": aviso}))
         except Exception:
             logger.exception("Falha no chat")
@@ -202,20 +213,31 @@ def avaliacao(request, avaliacao_id):
         with transaction.atomic():
             # Só a primeira resposta conta (evita QI em dobro com duplo clique ou "voltar").
             respondeu = Avaliacao.objects.filter(id=avaliacao.id, respondida_em__isnull=True).update(
-                respostas=escolhas, acertos=acertos, qi_ganho=qi, respondida_em=timezone.now())
+                respostas=escolhas, acertos=acertos, qi_ganho=qi, respondida_em=timezone.now()
+            )
             if respondeu:
-                Tutor().aluno.acao("registrar_avaliacao", request.user, interacao=avaliacao.interacao,
-                                   acertos=acertos, questoes=len(avaliacao.perguntas), qi=qi)
+                Tutor().aluno.acao(
+                    "registrar_avaliacao",
+                    request.user,
+                    interacao=avaliacao.interacao,
+                    acertos=acertos,
+                    questoes=len(avaliacao.perguntas),
+                    qi=qi,
+                )
         return redirect("avaliacao", avaliacao_id=avaliacao.id)
 
-    contexto = {"avaliacao": avaliacao, "interacao": avaliacao.interacao,
-                "dados_estudante": Tutor().acao("estudante_entrou", request.user)}
+    contexto = {
+        "avaliacao": avaliacao,
+        "interacao": avaliacao.interacao,
+        "dados_estudante": Tutor().acao("estudante_entrou", request.user),
+    }
     if avaliacao.respondida_em:
         _, contexto["detalhes"] = quiz.corrigir(avaliacao.perguntas, avaliacao.respostas)
         if avaliacao.acertos * 2 < len(avaliacao.perguntas):
             # Errou a maioria: volta ao pré-requisito que o aluno ainda não domina.
             contexto["rever"] = conceitos.prerequisitos_para_rever(
-                contexto["dados_estudante"], avaliacao.interacao.conceito)
+                contexto["dados_estudante"], avaliacao.interacao.conceito
+            )
     return render(request, "avaliacao.html", contexto)
 
 
@@ -238,12 +260,17 @@ def nao_aprendi(request):
         # No chat, a nova explicação entra como mais um turno da mesma conversa.
         estudante = tutor.acao("estudante_entrou", request.user)
         conversa = anterior.conversa if anterior and anterior.conversa_id else _conversa_atual(estudante, True)
-        tutor.acao("estudante_nao_aprendeu", request.user, pergunta, objetos_vistos=vistos,
-                   interacao=anterior, conversa=conversa)
+        tutor.acao(
+            "estudante_nao_aprendeu",
+            request.user,
+            pergunta,
+            objetos_vistos=vistos,
+            interacao=anterior,
+            conversa=conversa,
+        )
         _avisar_falha_ia(request, tutor)
         return _chat(request, tutor)
-    resposta = tutor.acao("estudante_nao_aprendeu", request.user, pergunta, objetos_vistos=vistos,
-                          interacao=anterior)
+    resposta = tutor.acao("estudante_nao_aprendeu", request.user, pergunta, objetos_vistos=vistos, interacao=anterior)
     _avisar_falha_ia(request, tutor)
     if resposta:
         messages.info(request, "Sem problema! Vamos tentar outra explicação.")
@@ -273,18 +300,23 @@ def meus_materiais(request):
                 messages.warning(request, str(erro))
             else:
                 messages.success(
-                    request, f"{material.nome_arquivo} enviado ({material.paginas.count()} "
-                    f"{'páginas' if material.tipo == Material.PDF else 'trechos'})."
+                    request,
+                    f"{material.nome_arquivo} enviado ({material.paginas.count()} "
+                    f"{'páginas' if material.tipo == Material.PDF else 'trechos'}).",
                 )
         return redirect("meus_materiais")
-    return render(request, "materiais.html", {
-        "dados_estudante": estudante,
-        "materiais": estudante.materiais.all(),
-        "limite_arquivos": settings.STI_MATERIAIS_MAX_ARQUIVOS,
-        "limite_mb": settings.STI_MATERIAL_MAX_BYTES // (1024 * 1024),
-        "limite_paginas": settings.STI_MATERIAL_MAX_PAGINAS,
-        "ia_ativa": settings.STI_LLM_ATIVO,
-    })
+    return render(
+        request,
+        "materiais.html",
+        {
+            "dados_estudante": estudante,
+            "materiais": estudante.materiais.all(),
+            "limite_arquivos": settings.STI_MATERIAIS_MAX_ARQUIVOS,
+            "limite_mb": settings.STI_MATERIAL_MAX_BYTES // (1024 * 1024),
+            "limite_paginas": settings.STI_MATERIAL_MAX_PAGINAS,
+            "ia_ativa": settings.STI_LLM_ATIVO,
+        },
+    )
 
 
 @login_required
@@ -294,8 +326,9 @@ def apagar_material(request, material_id):
     material = get_object_or_404(Material, id=material_id, estudante__usuario=request.user)
     nome = material.nome_arquivo
     # O texto usado nas respostas fica em Interacao.fontes_texto: apaga essas cópias também.
-    Interacao.objects.filter(estudante=material.estudante,
-                             fontes_texto__contains=f"(material:{material.id}#").update(fontes_texto="")
+    Interacao.objects.filter(estudante=material.estudante, fontes_texto__contains=f"(material:{material.id}#").update(
+        fontes_texto=""
+    )
     material.delete()
     messages.success(request, f"{nome} apagado.")
     return redirect("meus_materiais")
@@ -308,18 +341,22 @@ def desempenho(request):
     interacoes = estudante.interacoes.select_related("conceito", "avaliacao")
     avaliacoes = [i.avaliacao for i in interacoes if hasattr(i, "avaliacao") and i.avaliacao.respondida_em]
     conhecimentos = list(estudante.conhecimentos.select_related("conceito"))
-    return render(request, "desempenho.html", {
-        "dados_estudante": estudante,
-        "interacoes": interacoes[:50],
-        "total": interacoes.count(),
-        "aprendi": interacoes.filter(resultado=Interacao.APRENDI).count(),
-        "nao_aprendi": interacoes.filter(resultado=Interacao.NAO_APRENDI).count(),
-        "acertos": sum(a.acertos for a in avaliacoes),
-        "questoes": sum(len(a.perguntas) for a in avaliacoes),
-        "domina": [c for c in conhecimentos if c.situacao == "domina"],
-        "dificuldades": [c for c in conhecimentos if c.situacao == "dificuldade"],
-        "estudando": [c for c in conhecimentos if c.situacao == "estudando"],
-    })
+    return render(
+        request,
+        "desempenho.html",
+        {
+            "dados_estudante": estudante,
+            "interacoes": interacoes[:50],
+            "total": interacoes.count(),
+            "aprendi": interacoes.filter(resultado=Interacao.APRENDI).count(),
+            "nao_aprendi": interacoes.filter(resultado=Interacao.NAO_APRENDI).count(),
+            "acertos": sum(a.acertos for a in avaliacoes),
+            "questoes": sum(len(a.perguntas) for a in avaliacoes),
+            "domina": [c for c in conhecimentos if c.situacao == "domina"],
+            "dificuldades": [c for c in conhecimentos if c.situacao == "dificuldade"],
+            "estudando": [c for c in conhecimentos if c.situacao == "estudando"],
+        },
+    )
 
 
 @login_required

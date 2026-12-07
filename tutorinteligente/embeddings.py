@@ -81,7 +81,7 @@ def indexar(trechos):
     vetores = vetorizar_passagens([t.texto_indexado for t in trechos])
     if vetores is None:
         return 0
-    for trecho, vetor in zip(trechos, vetores):
+    for trecho, vetor in zip(trechos, vetores, strict=True):
         trecho.embedding = vetor
         trecho.modelo_embedding = settings.STI_EMBEDDINGS_MODELO
         trecho.save(update_fields=["embedding", "modelo_embedding", "tokens"])

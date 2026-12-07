@@ -78,9 +78,7 @@ class Dominio:
 
         # Exige que a maioria dos termos da pergunta apareça no objeto.
         minimo = max(1, (len(termos) + 1) // 2)
-        ranqueados = sorted(
-            (o for o in candidatos if relevancia(o) >= minimo), key=relevancia, reverse=True
-        )
+        ranqueados = sorted((o for o in candidatos if relevancia(o) >= minimo), key=relevancia, reverse=True)
         return ranqueados[:MAX_RESULTADOS]
 
     def buscar_na_web(self, pergunta, nivel, excluir=()):
@@ -137,9 +135,7 @@ class Dominio:
         escolhido = next((p for p in candidatos if p.get("fullurl") not in ignorar), None)
         if escolhido is None:
             return None
-        texto = self._chamar_api(
-            {"pageids": str(escolhido["pageid"]), "prop": "extracts", "explaintext": "1"}
-        )
+        texto = self._chamar_api({"pageids": str(escolhido["pageid"]), "prop": "extracts", "explaintext": "1"})
         paginas = texto.get("query", {}).get("pages", [])
         escolhido["extract"] = paginas[0].get("extract", "") if paginas else ""
         return escolhido
@@ -158,7 +154,7 @@ class Dominio:
             except HTTPError as erro:
                 # 429 (muitas requisições) e 5xx são passageiros: espera e tenta de novo.
                 if (erro.code == 429 or erro.code >= 500) and tentativa < tentativas - 1:
-                    espera = _segundos(erro.headers.get("Retry-After")) or 2 ** tentativa
+                    espera = _segundos(erro.headers.get("Retry-After")) or 2**tentativa
                     time.sleep(min(espera, 10) + random.uniform(0, 1))
                     continue
                 falha = erro

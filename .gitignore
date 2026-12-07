@@ -29,3 +29,6 @@ tutorinteligente/agentes/gsearch.py
 
 # Monografia de 2013: fica só local, não vai para o repositório
 docs/monografia-2013.md
+
+# Resultados dos evals: ficam só locais (cada rodada gera os seus)
+.claude/

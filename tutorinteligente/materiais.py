@@ -11,6 +11,7 @@ from pathlib import PurePath
 
 from django.conf import settings
 from django.db import transaction
+
 from tutorinteligente import busca
 from tutorinteligente.models import Material, PaginaMaterial, TrechoMaterial
 
@@ -46,9 +47,7 @@ def salvar_material(estudante, arquivo):
     paginas = [p for p in paginas if p.strip()]
     total = sum(len(p) for p in paginas)
     if total > settings.STI_MATERIAL_MAX_CARACTERES:
-        raise MaterialInvalido(
-            "O texto do arquivo é longo demais. Envie só os capítulos que você está estudando."
-        )
+        raise MaterialInvalido("O texto do arquivo é longo demais. Envie só os capítulos que você está estudando.")
 
     with transaction.atomic():
         material = Material.objects.create(estudante=estudante, nome_arquivo=nome, tipo=tipo, caracteres=total)
@@ -99,7 +98,7 @@ def _paginas_pdf(dados):
         raise
     except Exception as erro:  # PDFs malformados levantam erros variados no pypdf
         logger.warning("Falha ao ler PDF: %r", erro)
-        raise MaterialInvalido("Não consegui ler este PDF. Tente exportá-lo de novo ou envie em TXT.")
+        raise MaterialInvalido("Não consegui ler este PDF. Tente exportá-lo de novo ou envie em TXT.") from erro
     if sum(len(p.strip()) for p in paginas) < 50:
         raise MaterialInvalido(
             "Não encontrei texto neste PDF. Ele parece ser digitalizado (imagem); "

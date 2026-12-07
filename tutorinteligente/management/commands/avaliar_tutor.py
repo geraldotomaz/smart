@@ -16,7 +16,8 @@ import math
 import random
 import tempfile
 import time
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as TempoEsgotado
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as TempoEsgotado
 from pathlib import Path
 
 import anthropic
@@ -54,8 +55,9 @@ class Command(BaseCommand):
         parser.add_argument("--timeout-s", type=int, default=300, help="Teto de tempo por caso.")
         parser.add_argument("--paralelo", type=int, default=4)
         parser.add_argument("--casos", nargs="*", help="Rodar só estes ids (piloto).")
-        parser.add_argument("--approve-harness", action="store_true",
-                            help="Aprova a versão atual do executor, do corretor e dos casos.")
+        parser.add_argument(
+            "--approve-harness", action="store_true", help="Aprova a versão atual do executor, do corretor e dos casos."
+        )
 
     def handle(self, *args, **opcoes):
         if opcoes["variant"] != "baseline" and not opcoes["variant"][1:].isdigit():
@@ -82,8 +84,10 @@ class Command(BaseCommand):
 
         feitos = self._ja_feitos(saida / "results.jsonl")
         tarefas = [(c, r) for c in casos for r in range(opcoes["reps"]) if (c["id"], r) not in feitos]
-        self.stdout.write(f"{len(tarefas)} tentativas ({len(casos)} casos x {opcoes['reps']} reps, "
-                          f"{len(feitos)} já feitas) | tutor {self.modelo} | juiz {self.modelo_juiz}")
+        self.stdout.write(
+            f"{len(tarefas)} tentativas ({len(casos)} casos x {opcoes['reps']} reps, "
+            f"{len(feitos)} já feitas) | tutor {self.modelo} | juiz {self.modelo_juiz}"
+        )
 
         self._preflight()
         banco = self._criar_banco_temporario()
@@ -129,12 +133,19 @@ class Command(BaseCommand):
         if tutor.falha_ia or not isinstance(resposta, RespostaTutor):
             return self._erro(caso, rep, "erro_da_api", repr(tutor.erro_ia))
         if resposta.modelo and not resposta.modelo.startswith(self.modelo):
-            return self._erro(caso, rep, "modelo_diferente", f"pedido {self.modelo}, servido {resposta.modelo}",
-                              modelo=resposta.modelo, uso=resposta.uso)
+            return self._erro(
+                caso,
+                rep,
+                "modelo_diferente",
+                f"pedido {self.modelo}, servido {resposta.modelo}",
+                modelo=resposta.modelo,
+                uso=resposta.uso,
+            )
 
         status = "truncated" if resposta.stop_reason == "max_tokens" else "ok"
         automaticas = avaliacao.checagens_automaticas(
-            resposta.explicacao, resposta.buscas or resposta.materiais_no_contexto)
+            resposta.explicacao, resposta.buscas or resposta.materiais_no_contexto
+        )
         explicacoes, uso_juiz = {}, {}
         if resposta.recusada:
             notas = {c: 0.0 for c in avaliacao.CRITERIOS[caso["tags"][0]]}
@@ -143,8 +154,12 @@ class Command(BaseCommand):
         else:
             try:
                 do_juiz, explicacoes, resposta_juiz = avaliacao.julgar(
-                    self.juiz, caso, resposta.explicacao,
-                    avaliacao.textos_das_fontes(resposta.mensagens), modelo=self.modelo_juiz)
+                    self.juiz,
+                    caso,
+                    resposta.explicacao,
+                    avaliacao.textos_das_fontes(resposta.mensagens),
+                    modelo=self.modelo_juiz,
+                )
             except (anthropic.AnthropicError, avaliacao.RecusaDoJuiz, ValueError, KeyError) as erro:
                 return self._erro(caso, rep, "erro_do_juiz", repr(erro), modelo=resposta.modelo, uso=resposta.uso)
             uso_juiz = _uso(resposta_juiz.usage)
@@ -152,17 +167,26 @@ class Command(BaseCommand):
 
         self._gravar_trace(caso, rep, resposta)
         linha = {
-            "prompt_id": caso["id"], "rep": rep, "prompt": caso["pergunta"], "tags": caso["tags"],
-            "stop_reason": resposta.stop_reason, "status": status,
+            "prompt_id": caso["id"],
+            "rep": rep,
+            "prompt": caso["pergunta"],
+            "tags": caso["tags"],
+            "stop_reason": resposta.stop_reason,
+            "status": status,
             "grade": notas,
             "explanation": {k: v for k, v in explicacoes.items() if k in notas},
-            "model": resposta.modelo, "usage": resposta.uso,
-            "judge_model": self.modelo_juiz if uso_juiz else None, "judge_usage": uso_juiz or None,
+            "model": resposta.modelo,
+            "usage": resposta.uso,
+            "judge_model": self.modelo_juiz if uso_juiz else None,
+            "judge_usage": uso_juiz or None,
             "latency_s": round(latencia, 2),
             "tool_calls": len(resposta.buscas),
             "palavras": len(resposta.explicacao.split()),
-            "meta": {"escolaridade": caso["escolaridade"], "esperado": caso["esperado"],
-                     "buscas": [[b.ferramenta, b.consulta, b.resultados] for b in resposta.buscas]},
+            "meta": {
+                "escolaridade": caso["escolaridade"],
+                "esperado": caso["esperado"],
+                "buscas": [[b.ferramenta, b.consulta, b.resultados] for b in resposta.buscas],
+            },
         }
         with open(self.saida / "results.jsonl", "a") as arquivo:
             arquivo.write(json.dumps(linha, ensure_ascii=False) + "\n")
@@ -186,18 +210,23 @@ class Command(BaseCommand):
                 elif tipo == "text":
                     turnos.append({"role": "assistant", "content": bloco.text})
                 elif tipo == "tool_use":
-                    turnos.append({"role": "tool_call", "name": bloco.name,
-                                   "content": json.dumps(bloco.input, ensure_ascii=False, indent=2)})
+                    turnos.append(
+                        {
+                            "role": "tool_call",
+                            "name": bloco.name,
+                            "content": json.dumps(bloco.input, ensure_ascii=False, indent=2),
+                        }
+                    )
                 elif tipo == "tool_result":
-                    turnos.append({"role": "tool_result",
-                                   "content": json.dumps(bloco["content"], ensure_ascii=False, indent=2)})
+                    turnos.append(
+                        {"role": "tool_result", "content": json.dumps(bloco["content"], ensure_ascii=False, indent=2)}
+                    )
         turnos.append({"role": "assistant", "content": f"[resposta mostrada ao aluno]\n{resposta.explicacao}"})
         caminho = self.saida / "traces" / f"{caso['id']}_rep{rep}.json"
         caminho.write_text(json.dumps(turnos, ensure_ascii=False, indent=2))
 
     def _erro(self, caso, rep, classe, detalhe, modelo=None, uso=None):
-        linha = {"prompt_id": caso["id"], "rep": rep, "class": classe, "detail": detalhe,
-                 "model": modelo, "usage": uso}
+        linha = {"prompt_id": caso["id"], "rep": rep, "class": classe, "detail": detalhe, "model": modelo, "usage": uso}
         with open(self.saida / "errors.jsonl", "a") as arquivo:
             arquivo.write(json.dumps(linha, ensure_ascii=False) + "\n")
         self.stderr.write(f"ERRO {caso['id']} rep{rep}: {classe} {detalhe}")
@@ -207,10 +236,11 @@ class Command(BaseCommand):
         """Uma chamada mínima antes da rodada: credencial ou modelo inválido falham aqui, uma vez."""
         try:
             for modelo in {self.modelo, self.modelo_juiz}:
-                self.juiz.messages.create(model=modelo, max_tokens=16,
-                                          messages=[{"role": "user", "content": "Responda: ok"}])
+                self.juiz.messages.create(
+                    model=modelo, max_tokens=16, messages=[{"role": "user", "content": "Responda: ok"}]
+                )
         except anthropic.AnthropicError as erro:
-            raise CommandError(f"A API do Claude recusou a chamada de teste: {erro!r}")
+            raise CommandError(f"A API do Claude recusou a chamada de teste: {erro!r}") from erro
 
     def _criar_banco_temporario(self):
         """Banco SQLite novo para a rodada: a base começa vazia e nada vai para o db.sqlite3."""
@@ -225,7 +255,7 @@ class Command(BaseCommand):
     def _ja_feitos(resultados):
         if not resultados.exists():
             return set()
-        return {(l["prompt_id"], l["rep"]) for l in map(json.loads, resultados.read_text().splitlines())}
+        return {(linha["prompt_id"], linha["rep"]) for linha in map(json.loads, resultados.read_text().splitlines())}
 
     def _conferir_harness(self, aprovar):
         digest = hashlib.sha256()
@@ -247,9 +277,7 @@ class Command(BaseCommand):
     @staticmethod
     def _escrever_estado():
         estado = {
-            "metrics": [
-                {"id": m, "label": avaliacao.ROTULOS[m], "kind": "binary"} for m in avaliacao.TODAS
-            ],
+            "metrics": [{"id": m, "label": avaliacao.ROTULOS[m], "kind": "binary"} for m in avaliacao.TODAS],
             "perf_fields": [
                 {"id": "cost_usd", "label": "Custo", "unit": "$"},
                 {"id": "in_tokens", "label": "Tokens ent."},
@@ -263,26 +291,31 @@ class Command(BaseCommand):
         (FLUXO / "_state.json").write_text(json.dumps(estado, ensure_ascii=False, indent=2))
 
     def _resumo(self, saida, duracao):
-        linhas = [json.loads(l) for l in (saida / "results.jsonl").read_text().splitlines()] \
-            if (saida / "results.jsonl").exists() else []
-        validas = [l for l in linhas if l["status"] == "ok"]
+        linhas = (
+            [json.loads(linha) for linha in (saida / "results.jsonl").read_text().splitlines()]
+            if (saida / "results.jsonl").exists()
+            else []
+        )
+        validas = [linha for linha in linhas if linha["status"] == "ok"]
         erros = len((saida / "errors.jsonl").read_text().splitlines()) if (saida / "errors.jsonl").exists() else 0
         if not validas:
             self.stdout.write(f"Nenhum caso corrigido ({erros} erros).")
             return
         n = len(validas)
-        taxa = sum(l["grade"]["aprovado"] for l in validas) / n
+        taxa = sum(linha["grade"]["aprovado"] for linha in validas) / n
         margem = 1.96 * math.sqrt(taxa * (1 - taxa) / n)
         self.stdout.write(
             f"\nAprovado: {taxa:.0%} ± {margem:.0%} ({n} tentativas corrigidas, {erros} erros, "
             f"{len(linhas) - n} truncadas) em {duracao / 60:.1f} min"
         )
         for criterio in avaliacao.TODAS[1:]:
-            notas = [l["grade"][criterio] for l in validas if criterio in l["grade"]]
+            notas = [linha["grade"][criterio] for linha in validas if criterio in linha["grade"]]
             if notas:
                 self.stdout.write(f"  {avaliacao.ROTULOS[criterio]:<15} {sum(notas) / len(notas):.0%} ({len(notas)})")
 
 
 def _uso(usage):
-    return {k: getattr(usage, k, 0) or 0 for k in
-            ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")}
+    return {
+        k: getattr(usage, k, 0) or 0
+        for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+    }

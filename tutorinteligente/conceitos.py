@@ -76,8 +76,11 @@ def atualizar(estudante, conceito, aprendi=0, nao_aprendi=0, acertos=0, questoes
         return None
     conhecimento, _ = ConhecimentoAluno.objects.get_or_create(estudante=estudante, conceito=conceito)
     ConhecimentoAluno.objects.filter(id=conhecimento.id).update(
-        aprendi=F("aprendi") + aprendi, nao_aprendi=F("nao_aprendi") + nao_aprendi,
-        acertos=F("acertos") + acertos, questoes=F("questoes") + questoes)
+        aprendi=F("aprendi") + aprendi,
+        nao_aprendi=F("nao_aprendi") + nao_aprendi,
+        acertos=F("acertos") + acertos,
+        questoes=F("questoes") + questoes,
+    )
     conhecimento.refresh_from_db()
     return conhecimento
 

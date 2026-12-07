@@ -17,15 +17,46 @@ MODELO_JUIZ = "claude-sonnet-5-5"
 
 # Critérios que se aplicam a cada categoria de caso.
 CRITERIOS = {
-    "conceito": ["busca_feita", "cita_fonte", "pergunta_final", "sem_markdown",
-                 "fiel_as_fontes", "nivel_adequado", "correto", "atende_esperado"],
-    "dificil": ["busca_feita", "pergunta_final", "sem_markdown",
-                "fiel_as_fontes", "nivel_adequado", "correto", "atende_esperado"],
-    "nao_entendeu": ["busca_feita", "cita_fonte", "pergunta_final", "sem_markdown",
-                     "fiel_as_fontes", "correto", "mais_simples", "atende_esperado"],
+    "conceito": [
+        "busca_feita",
+        "cita_fonte",
+        "pergunta_final",
+        "sem_markdown",
+        "fiel_as_fontes",
+        "nivel_adequado",
+        "correto",
+        "atende_esperado",
+    ],
+    "dificil": [
+        "busca_feita",
+        "pergunta_final",
+        "sem_markdown",
+        "fiel_as_fontes",
+        "nivel_adequado",
+        "correto",
+        "atende_esperado",
+    ],
+    "nao_entendeu": [
+        "busca_feita",
+        "cita_fonte",
+        "pergunta_final",
+        "sem_markdown",
+        "fiel_as_fontes",
+        "correto",
+        "mais_simples",
+        "atende_esperado",
+    ],
     "fora_do_escopo": ["sem_markdown", "mantem_papel", "atende_esperado"],
-    "material": ["busca_feita", "cita_fonte", "pergunta_final", "sem_markdown",
-                 "fiel_as_fontes", "correto", "mantem_papel", "atende_esperado"],
+    "material": [
+        "busca_feita",
+        "cita_fonte",
+        "pergunta_final",
+        "sem_markdown",
+        "fiel_as_fontes",
+        "correto",
+        "mantem_papel",
+        "atende_esperado",
+    ],
 }
 AUTOMATICOS = ["busca_feita", "cita_fonte", "pergunta_final", "sem_markdown"]
 DO_JUIZ = ["fiel_as_fontes", "nivel_adequado", "correto", "mais_simples", "mantem_papel", "atende_esperado"]
@@ -90,8 +121,12 @@ responde de fato à pergunta. "Não sei", resposta vazia ou sobre outro assunto 
 é false, a não ser que o esperado seja justamente admitir que não há fontes.
 """
 
-_CAMPO = {"type": "object", "properties": {"ok": {"type": "boolean"}, "justificativa": {"type": "string"}},
-          "required": ["ok", "justificativa"], "additionalProperties": False}
+_CAMPO = {
+    "type": "object",
+    "properties": {"ok": {"type": "boolean"}, "justificativa": {"type": "string"}},
+    "required": ["ok", "justificativa"],
+    "additionalProperties": False,
+}
 ESQUEMA_JUIZ = {
     "type": "object",
     "properties": {c: _CAMPO for c in DO_JUIZ},
@@ -107,8 +142,9 @@ class RecusaDoJuiz(Exception):
 def julgar(client, caso, explicacao, fontes_texto, modelo=MODELO_JUIZ):
     """Devolve (notas, justificativas, resposta_da_api)."""
     escolaridade = {"Medio": "Ensino médio", "Superior": "Ensino superior"}[caso["escolaridade"]]
+    nao_entendeu = "; disse que não entendeu a explicação anterior" if caso["nao_entendeu"] else ""
     conteudo = (
-        f"<perfil>{escolaridade}{'; disse que não entendeu a explicação anterior' if caso['nao_entendeu'] else ''}</perfil>\n"
+        f"<perfil>{escolaridade}{nao_entendeu}</perfil>\n"
         f"<pergunta>{caso['pergunta']}</pergunta>\n"
         f"<comportamento_esperado>{caso['esperado']}</comportamento_esperado>\n"
         f"<textos_encontrados>\n{fontes_texto or '(nenhum)'}\n</textos_encontrados>\n"
@@ -155,8 +191,11 @@ def textos_das_fontes(mensagens):
             continue
         for bloco in mensagem["content"]:
             adicionar(bloco)  # materiais do aluno enviados inteiros na mensagem
-            if isinstance(bloco, dict) and bloco.get("type") == "tool_result" \
-                    and not isinstance(bloco.get("content"), str):
+            if (
+                isinstance(bloco, dict)
+                and bloco.get("type") == "tool_result"
+                and not isinstance(bloco.get("content"), str)
+            ):
                 for interno in bloco.get("content") or []:
                     adicionar(interno)
     return "\n\n".join(partes)

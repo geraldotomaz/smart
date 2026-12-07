@@ -49,8 +49,14 @@ def janelas(paginas, limite):
 
 def contextualizar(material, client=None):
     """Preenche TrechoMaterial.contexto. Devolve o uso de tokens somado (para custo)."""
-    uso = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0,
-           "cache_creation_input_tokens": 0, "chamadas": 0, "falhas": 0}
+    uso = {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "chamadas": 0,
+        "falhas": 0,
+    }
     paginas = list(material.paginas.prefetch_related("trechos"))
     if sum(p.trechos.count() for p in paginas) > settings.STI_CONTEXTO_MAX_TRECHOS:
         logger.info("Material %s tem trechos demais para contextualizar; seguindo sem contexto.", material.id)
@@ -66,8 +72,8 @@ def contextualizar(material, client=None):
         # As threads só chamam a API; a gravação fica aqui (o SQLite não gosta de escrita paralela).
         resultados = [_um(client, documento, trechos[0], uso)]
         with ThreadPoolExecutor(max_workers=settings.STI_CONTEXTO_PARALELO) as pool:
-            resultados += pool.map(lambda t: _um(client, documento, t, uso), trechos[1:])
-        for trecho, texto in zip(trechos, resultados):
+            resultados += pool.map(lambda t, doc=documento: _um(client, doc, t, uso), trechos[1:])
+        for trecho, texto in zip(trechos, resultados, strict=True):
             if texto:
                 trecho.contexto = texto[:600]
                 trecho.save(update_fields=["contexto", "tokens"])
@@ -85,11 +91,19 @@ def _um(client, documento, trecho, uso):
             max_tokens=300,
             thinking={"type": "disabled"},
             system=SISTEMA,
-            messages=[{"role": "user", "content": [
-                {"type": "text", "text": f"<documento>\n{documento}\n</documento>",
-                 "cache_control": {"type": "ephemeral"}},
-                {"type": "text", "text": PEDIDO.format(trecho=trecho.texto)},
-            ]}],
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": f"<documento>\n{documento}\n</documento>",
+                            "cache_control": {"type": "ephemeral"},
+                        },
+                        {"type": "text", "text": PEDIDO.format(trecho=trecho.texto)},
+                    ],
+                }
+            ],
         )
     except anthropic.AnthropicError as erro:
         logger.warning("Falha ao gerar contexto do trecho %s: %r", trecho.id, erro)

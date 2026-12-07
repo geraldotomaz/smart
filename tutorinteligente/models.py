@@ -37,13 +37,9 @@ class Estudante(models.Model):
     SUPERIOR = "Superior"
     ESCOLARIDADES = [(MEDIO, "Ensino médio"), (SUPERIOR, "Ensino superior")]
 
-    usuario = models.OneToOneField(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="estudante"
-    )
+    usuario = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="estudante")
     nome = models.CharField(max_length=150, verbose_name="Nome")
-    escolaridade = models.CharField(
-        max_length=100, choices=ESCOLARIDADES, default=MEDIO, verbose_name="Escolaridade"
-    )
+    escolaridade = models.CharField(max_length=100, choices=ESCOLARIDADES, default=MEDIO, verbose_name="Escolaridade")
     qi = models.IntegerField(default=0, verbose_name="QI")
     estado = models.ForeignKey(
         Estudante_Estado,
@@ -131,6 +127,11 @@ class PaginaMaterial(models.Model):
     def __str__(self):
         return self.rotulo
 
+    def save(self, *args, **kwargs):
+        # Busca sem acento: "fotossintese" encontra "fotossíntese".
+        self.texto_normalizado = normalizar(self.texto)
+        super().save(*args, **kwargs)
+
     @property
     def rotulo(self):
         return f"{self.material.nome_arquivo}, {self.material.unidade} {self.numero}"
@@ -138,11 +139,6 @@ class PaginaMaterial(models.Model):
     @property
     def fonte(self):
         return f"material:{self.material_id}#{self.numero}"
-
-    def save(self, *args, **kwargs):
-        # Busca sem acento: "fotossintese" encontra "fotossíntese".
-        self.texto_normalizado = normalizar(self.texto)
-        super().save(*args, **kwargs)
 
 
 class TrechoMaterial(models.Model):
@@ -167,6 +163,12 @@ class TrechoMaterial(models.Model):
     def __str__(self):
         return f"{self.pagina.rotulo} #{self.ordem}"
 
+    def save(self, *args, **kwargs):
+        from tutorinteligente.busca import tokenizar
+
+        self.tokens = " ".join(tokenizar(self.texto_indexado))
+        super().save(*args, **kwargs)
+
     @property
     def rotulo(self):
         return self.pagina.rotulo
@@ -174,12 +176,6 @@ class TrechoMaterial(models.Model):
     @property
     def texto_indexado(self):
         return f"{self.contexto}\n\n{self.texto}" if self.contexto else self.texto
-
-    def save(self, *args, **kwargs):
-        from tutorinteligente.busca import tokenizar
-
-        self.tokens = " ".join(tokenizar(self.texto_indexado))
-        super().save(*args, **kwargs)
 
 
 class Conceito(models.Model):
@@ -192,8 +188,13 @@ class Conceito(models.Model):
     nome = models.CharField(max_length=60, verbose_name="Nome")
     chave = models.CharField(max_length=60, unique=True, editable=False)  # nome sem acento, para comparar
     prerequisitos = models.ManyToManyField(
-        "self", through="PreRequisito", through_fields=("conceito", "requisito"),
-        symmetrical=False, related_name="dependentes", blank=True, verbose_name="Pré-requisitos",
+        "self",
+        through="PreRequisito",
+        through_fields=("conceito", "requisito"),
+        symmetrical=False,
+        related_name="dependentes",
+        blank=True,
+        verbose_name="Pré-requisitos",
     )
 
     class Meta:
@@ -220,6 +221,9 @@ class PreRequisito(models.Model):
         unique_together = [("conceito", "requisito")]
         verbose_name = "Pré-requisito"
 
+    def __str__(self):
+        return f"{self.requisito} -> {self.conceito}"
+
 
 class Conversa(models.Model):
     """Sequência de perguntas no chat; o tutor recebe as últimas trocas como histórico."""
@@ -230,6 +234,9 @@ class Conversa(models.Model):
     class Meta:
         db_table = "sti_conversa"
         ordering = ["-criada_em"]
+
+    def __str__(self):
+        return f"Conversa {self.id} de {self.estudante}"
 
 
 class Interacao(models.Model):
@@ -255,6 +262,9 @@ class Interacao(models.Model):
         db_table = "sti_interacao"
         ordering = ["-criado_em"]
 
+    def __str__(self):
+        return self.pergunta
+
 
 class ConhecimentoAluno(models.Model):
     """Memória do aluno sobre um conceito: o que ele domina e onde tem dificuldade."""
@@ -271,6 +281,9 @@ class ConhecimentoAluno(models.Model):
         db_table = "sti_conhecimento_aluno"
         unique_together = [("estudante", "conceito")]
         ordering = ["-atualizado_em"]
+
+    def __str__(self):
+        return f"{self.estudante}: {self.conceito} ({self.situacao})"
 
     @property
     def situacao(self):
@@ -300,3 +313,6 @@ class Avaliacao(models.Model):
 
     class Meta:
         db_table = "sti_avaliacao"
+
+    def __str__(self):
+        return f"Avaliação de {self.interacao}"

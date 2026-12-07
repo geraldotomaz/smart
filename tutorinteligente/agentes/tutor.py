@@ -10,8 +10,8 @@ import logging
 import anthropic
 from django.conf import settings
 
-from tutorinteligente.agentes.aluno import Aluno
 from tutorinteligente import conceitos, materiais
+from tutorinteligente.agentes.aluno import Aluno
 from tutorinteligente.agentes.dominio import Dominio
 from tutorinteligente.models import Estudante, Estudante_Estado
 
@@ -38,8 +38,17 @@ class Tutor:
         self.conversa = None  # chat: as trocas anteriores vão ao tutor como histórico
         self.ao_evento = None  # chat: recebe o texto aos poucos (streaming)
 
-    def acao(self, percepcao, usuario, pergunta=None, objetos_vistos=(), interacao=None, qi=None,
-             conversa=None, ao_evento=None):
+    def acao(
+        self,
+        percepcao,
+        usuario,
+        pergunta=None,
+        objetos_vistos=(),
+        interacao=None,
+        qi=None,
+        conversa=None,
+        ao_evento=None,
+    ):
         self.conversa, self.ao_evento = conversa, ao_evento
         if percepcao == "estudante_entrou":
             return self.aluno.acao("informar_dados_estudante", usuario)
@@ -69,8 +78,7 @@ class Tutor:
             return 1
         return NIVEL_POR_ESCOLARIDADE.get(estudante.escolaridade, 1)
 
-    def responder_pergunta_estudante(self, pergunta, usuario, excluir=(), nao_entendeu=False,
-                                     explicacao_anterior=""):
+    def responder_pergunta_estudante(self, pergunta, usuario, excluir=(), nao_entendeu=False, explicacao_anterior=""):
         if not pergunta or not pergunta.strip():
             return []
         resposta = self._responder(pergunta, usuario, excluir, nao_entendeu, explicacao_anterior)
@@ -91,10 +99,13 @@ class Tutor:
         """O necessário para mostrar esta resposta de novo no chat."""
         if self.usou_ia:
             return {
-                "fontes": [{"numero": f.numero, "titulo": f.titulo, "url": f.url, "eh_material": f.eh_material}
-                           for f in resposta.fontes],
-                "buscas": [{"rotulo": b.rotulo, "consulta": b.consulta, "resultados": b.resultados}
-                           for b in resposta.buscas],
+                "fontes": [
+                    {"numero": f.numero, "titulo": f.titulo, "url": f.url, "eh_material": f.eh_material}
+                    for f in resposta.fontes
+                ],
+                "buscas": [
+                    {"rotulo": b.rotulo, "consulta": b.consulta, "resultados": b.resultados} for b in resposta.buscas
+                ],
                 "materiais_no_contexto": resposta.materiais_no_contexto,
                 "recusada": resposta.recusada,
             }
@@ -104,10 +115,10 @@ class Tutor:
     def _historico(self):
         if self.conversa is None:
             return []
-        anteriores = (self.conversa.turnos.filter(com_ia=True).exclude(explicacao="")
-                      .order_by("-criado_em")[:TROCAS_NO_HISTORICO])
-        return [(t.pergunta, t.explicacao) for t in reversed(anteriores)
-                if not t.detalhes.get("recusada")]
+        anteriores = (
+            self.conversa.turnos.filter(com_ia=True).exclude(explicacao="").order_by("-criado_em")[:TROCAS_NO_HISTORICO]
+        )
+        return [(t.pergunta, t.explicacao) for t in reversed(anteriores) if not t.detalhes.get("recusada")]
 
     def _conceito(self, pergunta, resposta):
         """Com IA, o classificador identifica o conceito e propõe pré-requisitos; sem IA, o grafo atual."""
@@ -133,9 +144,14 @@ class Tutor:
                 tutor_llm = self.tutor_llm or TutorLLM(dominio=self.dominio)
                 estudante = self.aluno.acao("informar_dados_estudante", usuario)
                 resposta = tutor_llm.responder(
-                    estudante, pergunta, nivel, nao_entendeu=nao_entendeu,
-                    memoria=conceitos.resumo_da_memoria(estudante), explicacao_anterior=explicacao_anterior,
-                    historico=self._historico(), ao_evento=self.ao_evento,
+                    estudante,
+                    pergunta,
+                    nivel,
+                    nao_entendeu=nao_entendeu,
+                    memoria=conceitos.resumo_da_memoria(estudante),
+                    explicacao_anterior=explicacao_anterior,
+                    historico=self._historico(),
+                    ao_evento=self.ao_evento,
                 )
                 self.usou_ia = True
                 return resposta
@@ -147,7 +163,6 @@ class Tutor:
         estudante = self.aluno.acao("informar_dados_estudante", usuario)
         if not excluir:
             self.trechos = [
-                {"rotulo": t.rotulo, "texto": t.texto}
-                for t in materiais.buscar(estudante, pergunta, limite=3)
+                {"rotulo": t.rotulo, "texto": t.texto} for t in materiais.buscar(estudante, pergunta, limite=3)
             ]
         return self.dominio.acao("enviar_objeto_ensino", pergunta, nivel, excluir=excluir)
