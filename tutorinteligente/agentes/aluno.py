@@ -17,10 +17,10 @@ class Aluno:
             return self.procurar_dados_estudante(usuario)
 
         if percepcao == "registrar_aprendizado":
-            return self.registrar_feedback(usuario, aprendeu=True)
+            return self.registrar_feedback(usuario, aprendeu=True, **dados)
 
         if percepcao == "registrar_nao_aprendizado":
-            return self.registrar_feedback(usuario, aprendeu=False)
+            return self.registrar_feedback(usuario, aprendeu=False, **dados)
 
         if percepcao == "registrar_interacao":
             return Interacao.objects.create(estudante=self.procurar_dados_estudante(usuario), **dados)
@@ -41,11 +41,18 @@ class Aluno:
             )
         return estudante
 
-    def registrar_feedback(self, usuario, aprendeu):
+    def registrar_feedback(self, usuario, aprendeu, interacao=None, qi=QI_POR_APRENDIZADO):
+        """Atualiza estado, QI e, se a pergunta tem conceito, a memória do aluno sobre ele."""
+        from tutorinteligente import conceitos
+
         estudante = self.procurar_dados_estudante(usuario)
         nome_estado = Estudante_Estado.APRENDENDO if aprendeu else Estudante_Estado.NAO_APRENDENDO
         estudante.estado, _ = Estudante_Estado.objects.get_or_create(nome=nome_estado)
         if aprendeu:
-            estudante.qi += QI_POR_APRENDIZADO
+            estudante.qi += qi
         estudante.save()
+        if interacao is not None:
+            interacao.resultado = Interacao.APRENDI if aprendeu else Interacao.NAO_APRENDI
+            interacao.save(update_fields=["resultado"])
+            conceitos.atualizar(estudante, interacao.conceito, aprendi=int(aprendeu), nao_aprendi=int(not aprendeu))
         return estudante

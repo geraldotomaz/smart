@@ -189,7 +189,8 @@ class Conceito(models.Model):
     a IA também propõe conceitos e pré-requisitos (origem "ia").
     """
 
-    nome = models.CharField(max_length=60, unique=True, verbose_name="Nome")
+    nome = models.CharField(max_length=60, verbose_name="Nome")
+    chave = models.CharField(max_length=60, unique=True, editable=False)  # nome sem acento, para comparar
     prerequisitos = models.ManyToManyField(
         "self", through="PreRequisito", through_fields=("conceito", "requisito"),
         symmetrical=False, related_name="dependentes", blank=True, verbose_name="Pré-requisitos",
@@ -201,6 +202,10 @@ class Conceito(models.Model):
 
     def __str__(self):
         return self.nome
+
+    def save(self, *args, **kwargs):
+        self.chave = normalizar(self.nome)
+        super().save(*args, **kwargs)
 
 
 class PreRequisito(models.Model):

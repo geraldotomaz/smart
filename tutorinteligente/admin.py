@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from tutorinteligente.models import Estudante, Estudante_Estado, Objeto_Ensino
+from tutorinteligente.models import Conceito, Estudante, Estudante_Estado, Objeto_Ensino, PreRequisito
 
 
 @admin.register(Objeto_Ensino)
@@ -17,3 +17,20 @@ class EstudanteAdmin(admin.ModelAdmin):
 
 
 admin.site.register(Estudante_Estado)
+
+
+class PreRequisitoInline(admin.TabularInline):
+    model = PreRequisito
+    fk_name = "conceito"
+    extra = 1
+    autocomplete_fields = ["requisito"]
+    verbose_name = "Pré-requisito"
+    verbose_name_plural = "Pré-requisitos (o que o aluno precisa saber antes)"
+
+
+# Só o grafo de conceitos aparece no admin; histórico e memória dos alunos, não.
+@admin.register(Conceito)
+class ConceitoAdmin(admin.ModelAdmin):
+    list_display = ("nome",)
+    search_fields = ("nome",)
+    inlines = [PreRequisitoInline]

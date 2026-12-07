@@ -11,7 +11,7 @@ import anthropic
 from django.conf import settings
 
 from tutorinteligente.agentes.aluno import Aluno
-from tutorinteligente import materiais
+from tutorinteligente import conceitos, materiais
 from tutorinteligente.agentes.dominio import Dominio
 from tutorinteligente.models import Estudante, Estudante_Estado
 
@@ -32,7 +32,7 @@ class Tutor:
         self.trechos = []  # modo clássico: páginas dos materiais do aluno
         self.interacao = None  # registro desta pergunta no histórico do aluno
 
-    def acao(self, percepcao, usuario, pergunta=None, objetos_vistos=()):
+    def acao(self, percepcao, usuario, pergunta=None, objetos_vistos=(), interacao=None):
         if percepcao == "estudante_entrou":
             return self.aluno.acao("informar_dados_estudante", usuario)
 
@@ -40,11 +40,11 @@ class Tutor:
             return self.responder_pergunta_estudante(pergunta, usuario)
 
         if percepcao == "estudante_aprendeu":
-            return self.aluno.acao("registrar_aprendizado", usuario)
+            return self.aluno.acao("registrar_aprendizado", usuario, interacao=interacao)
 
         if percepcao == "estudante_nao_aprendeu":
             # Apresenta outro conteúdo, mais simples, no lugar do que o aluno não entendeu.
-            self.aluno.acao("registrar_nao_aprendizado", usuario)
+            self.aluno.acao("registrar_nao_aprendizado", usuario, interacao=interacao)
             return self.responder_pergunta_estudante(
                 pergunta, usuario, excluir=objetos_vistos, nao_entendeu=True
             )
@@ -69,6 +69,7 @@ class Tutor:
 
             dados["explicacao"] = resposta.explicacao
             dados["fontes_texto"] = textos_das_fontes(resposta.mensagens)[:30000]
+        dados["conceito"] = conceitos.identificar(pergunta)
         self.interacao = self.aluno.acao("registrar_interacao", usuario, **dados)
         return resposta
 

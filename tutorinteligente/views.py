@@ -45,11 +45,7 @@ def _avisar_falha_ia(request, tutor):
 @login_required
 @require_POST
 def aprendi(request):
-    interacao = _interacao_do_aluno(request)
-    if interacao is not None:
-        interacao.resultado = Interacao.APRENDI
-        interacao.save(update_fields=["resultado"])
-    Tutor().acao("estudante_aprendeu", request.user)
+    Tutor().acao("estudante_aprendeu", request.user, interacao=_interacao_do_aluno(request))
     messages.success(request, f"Muito bem! Você ganhou {QI_POR_APRENDIZADO} pontos de QI.")
     return redirect("ambiente")
 
@@ -69,10 +65,8 @@ def nao_aprendi(request):
     pergunta = request.POST.get("pergunta", "").strip()
     vistos = [int(i) for i in request.POST.getlist("objeto_visto") if i.isdigit()]
     anterior = _interacao_do_aluno(request)
-    if anterior is not None:
-        anterior.resultado = Interacao.NAO_APRENDI
-        anterior.save(update_fields=["resultado"])
-    resposta = tutor.acao("estudante_nao_aprendeu", request.user, pergunta, objetos_vistos=vistos)
+    resposta = tutor.acao("estudante_nao_aprendeu", request.user, pergunta, objetos_vistos=vistos,
+                          interacao=anterior)
     _avisar_falha_ia(request, tutor)
     if resposta:
         messages.info(request, "Sem problema! Vamos tentar outra explicação.")
