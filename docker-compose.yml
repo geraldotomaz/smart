@@ -1,0 +1,22 @@
+# docker compose up --build    ->  http://localhost:8000
+# Crie antes um .env (veja .env.exemplo) com DJANGO_SECRET_KEY e, para o tutor com IA, ANTHROPIC_API_KEY.
+services:
+  web:
+    build:
+      context: .
+      args:
+        BUSCA_SEMANTICA: "${BUSCA_SEMANTICA:-0}"
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DJANGO_DEBUG: "0"
+      DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:?defina DJANGO_SECRET_KEY no .env}"
+      DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}"
+    volumes:
+      - dados:/dados
+
+volumes:
+  dados:

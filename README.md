@@ -87,6 +87,7 @@ só na sua máquina (o git o ignora) e é lido pelo Django ao iniciar.
   conceito, com o Claude Sonnet e o Haiku) e um resumo da memória ("domina X,
   tem dificuldade com Y"). O aluno apaga histórico e memória em "Meu
   desempenho". `STI_CLASSIFICAR=0` desliga a identificação de conceitos.
+- Se a API falhar, o tutor volta ao modo clássico e avisa na tela.
 
 ### Busca semântica nos materiais (opcional)
 
@@ -101,20 +102,40 @@ trecho sobre fusão). `STI_EMBEDDINGS_MODELO` troca o modelo, por exemplo
 `intfloat/multilingual-e5-large` (2,2 GB, mais preciso); depois rode
 `reindexar_materiais` de novo. O eval da busca é grátis:
 `python manage.py avaliar_busca`.
-- Se a API falhar, o tutor volta ao modo clássico e avisa na tela.
 
-Testes (nunca chamam a API):
+### Testes e qualidade do código
 
 ```bash
-python manage.py test
+python manage.py test          # nunca chamam a API do Claude
+ruff check . && ruff format --check .
 ```
+
+O mesmo roda no GitHub Actions (`.github/workflows/ci.yml`) em Python 3.11 a
+3.13, junto com a checagem de migrações, a configuração de produção e o build
+do Docker.
 
 Avaliação da qualidade das respostas com IA (chama a API e custa): veja
 [evals/tutor/README.md](evals/tutor/README.md).
 
-Variáveis de ambiente para produção: `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`,
-`DJANGO_ALLOWED_HOSTS` e, opcionalmente, `STI_USER_AGENT` (a Wikipedia pede
-um User-Agent com contato).
+### Docker (produção)
+
+```bash
+cp .env.exemplo .env    # preencha DJANGO_SECRET_KEY e, para o tutor com IA, ANTHROPIC_API_KEY
+docker compose up --build      # http://localhost:8000
+docker compose run --rm web python manage.py createsuperuser   # acesso ao /admin
+```
+
+A imagem roda com gunicorn (threads, por causa do chat em streaming) e
+WhiteNoise para os arquivos estáticos; banco SQLite e modelos de embeddings
+ficam no volume `dados`. `BUSCA_SEMANTICA=1 docker compose up --build` inclui
+o fastembed.
+
+Variáveis de produção: `DJANGO_SECRET_KEY` (obrigatória com `DJANGO_DEBUG=0`),
+`DJANGO_ALLOWED_HOSTS`, e, atrás de HTTPS, `DJANGO_HTTPS=1` e
+`DJANGO_CSRF_TRUSTED_ORIGINS`. O redirecionamento para HTTPS e o HSTS ficam a
+cargo do proxy reverso. Opcionalmente, `STI_USER_AGENT` (a Wikipedia pede um
+User-Agent com contato). O SQLite atende uma turma; para muitos alunos ao mesmo
+tempo, troque por PostgreSQL.
 
 ## O que foi proposto, o que existia em 2013 e o que existe hoje
 

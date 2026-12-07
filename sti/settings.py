@@ -22,9 +22,20 @@ def _carregar_env(arquivo):
 _carregar_env(BASE_DIR / ".env")
 
 # Em produção defina DJANGO_SECRET_KEY, DJANGO_DEBUG=0 e DJANGO_ALLOWED_HOSTS.
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-inseguro-troque-em-producao")
+CHAVE_DE_DESENVOLVIMENTO = "dev-inseguro-troque-em-producao"
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", CHAVE_DE_DESENVOLVIMENTO)
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 ALLOWED_HOSTS = [h for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h]
+if not DEBUG and SECRET_KEY == CHAVE_DE_DESENVOLVIMENTO:
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured("Com DJANGO_DEBUG=0, defina DJANGO_SECRET_KEY (uma chave longa e aleatória).")
+
+# Atrás de HTTPS (proxy reverso): DJANGO_HTTPS=1 e DJANGO_CSRF_TRUSTED_ORIGINS=https://seu.dominio
+if os.environ.get("DJANGO_HTTPS") == "1":
+    SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+CSRF_TRUSTED_ORIGINS = [o for o in os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -38,6 +49,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",  # serve os arquivos estáticos em produção
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -68,7 +80,7 @@ WSGI_APPLICATION = "sti.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+        "NAME": os.environ.get("STI_BANCO", BASE_DIR / "db.sqlite3"),
     }
 }
 
@@ -86,6 +98,10 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -146,7 +162,7 @@ STI_BUSCA_SEMANTICA = not TESTANDO and os.environ.get("STI_BUSCA_SEMANTICA") != 
 STI_EMBEDDINGS_MODELO = os.environ.get(
     "STI_EMBEDDINGS_MODELO", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 )
-STI_EMBEDDINGS_CACHE = BASE_DIR / ".cache" / "fastembed"
+STI_EMBEDDINGS_CACHE = Path(os.environ.get("STI_EMBEDDINGS_CACHE", BASE_DIR / ".cache" / "fastembed"))
 STI_SIMILARIDADE_MINIMA = 0.35  # abaixo disso, o trecho não entra pela busca semântica
 # Contextual Retrieval: no envio, o Claude Haiku escreve uma frase que situa cada
 # trecho no documento. Só com a IA ativa; STI_CONTEXTUALIZAR=0 desliga.

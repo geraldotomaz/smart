@@ -75,7 +75,13 @@ passa a ser um agente com LLM. Os testes automáticos nunca chamam a API.
 - Limitação: o primeiro texto leva cerca de 10 s (o modelo pensa e busca
   antes de escrever); a tela mostra as buscas enquanto isso.
 
-## Fase 6: Infraestrutura e publicação
+## Fase 6: Infraestrutura e publicação (local ✅; publicação pendente)
 - pyproject, ruff, GitHub Actions, Docker da versão moderna, publicação.
+- Feito: ruff (lint e formatação); CI com testes em Python 3.11 a 3.13, uma
+  rodada com fastembed, checagem de migrações, `check --deploy` e build do
+  Docker (actions fixadas por hash, sem credencial persistida); Docker com
+  gunicorn (threads), WhiteNoise, usuário sem privilégios e volume de dados;
+  chave secreta obrigatória fora do modo de desenvolvimento.
+- Falta: publicar no GitHub (decisão do autor); rodar os evals de novo.
 
 Os evals rodam de novo ao fim de cada fase.

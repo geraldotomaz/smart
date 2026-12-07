@@ -1,0 +1,11 @@
+.git
+.venv
+.cache
+.claude
+.env
+*.sqlite3
+staticfiles
+legado
+docs
+evals
+**/__pycache__
