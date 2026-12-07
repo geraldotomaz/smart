@@ -16,4 +16,4 @@ venv/
 .vscode/
 
 # Código de terceiros sem licença confirmada (não usado pelo projeto)
-agentes/gsearch.py
+tutorinteligente/agentes/gsearch.py

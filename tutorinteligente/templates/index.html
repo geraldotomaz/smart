@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block conteudo %}
+<div class="container">
+  <div class="row">
+    <div class="span3">
+      <div class="row">
+        <div class="span1"><img src="{% static 'img/professor.png' %}" width="60" alt=""></div>
+        <div class="span2"><label><b>{{ dados_estudante.nome }}</b></label></div>
+      </div>
+      <div class="row">&nbsp;</div>
+      <div class="row">
+        <div class="span1"><img src="{% static 'img/brain-qi-icon.png' %}" height="50" width="50" alt=""></div>
+        <div class="span1">
+          <label><b>Qi</b></label>
+          <label>{{ dados_estudante.qi }}</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="span9">
+      <div class="row">
+        <div class="span9">
+          <form class="form-search" action="{% url 'ambiente' %}" method="post">
+            {% csrf_token %}
+            <input type="text" name="pergunta" class="span7" value="{{ pergunta|default:'' }}" placeholder="O que você quer aprender hoje?" autofocus>
+            <button type="submit" class="btn btn-inverse">Perguntar</button>
+          </form>
+        </div>
+      </div>
+
+      {% for mensagem in messages %}
+        <div class="alert alert-{% if mensagem.tags == 'success' %}success{% else %}info{% endif %}">{{ mensagem }}</div>
+      {% endfor %}
+
+      <div class="row">
+        <div class="span8" style="overflow: auto">
+          {% for item in resposta %}
+            <h2>{{ item.titulo }}</h2>
+
+            <h3>Introdução</h3>
+            <div class="resposta">{{ item.introducao }}</div>
+
+            {% if item.conteudo %}
+              <h3>Conteúdo</h3>
+              <div class="resposta">{{ item.conteudo }}</div>
+            {% endif %}
+
+            {% if item.fonte %}
+              <p><small>Fonte: <a href="{{ item.fonte }}" target="_blank" rel="noopener">{{ item.fonte }}</a></small></p>
+            {% endif %}
+
+            <div class="row" style="text-align: center; margin-top: 20px; margin-bottom: 40px;">
+              <div class="span8" style="background-color:#4194BB; padding: 10px 0; color:#FFFFFF">
+                <form action="{% url 'aprendi' %}" method="post" style="display:inline-block; margin: 0 20px;">
+                  {% csrf_token %}
+                  <button type="submit" class="feedback">
+                    <img src="{% static 'img/aprendi-icon.png' %}" height="25" width="25" alt=""><h6>Aprendi</h6>
+                  </button>
+                </form>
+                <form action="{% url 'nao_aprendi' %}" method="post" style="display:inline-block; margin: 0 20px;">
+                  {% csrf_token %}
+                  <input type="hidden" name="pergunta" value="{{ pergunta }}">
+                  <button type="submit" class="feedback">
+                    <img src="{% static 'img/nao-aprendi-icon.png' %}" height="25" width="25" alt=""><h6>Não Aprendi</h6>
+                  </button>
+                </form>
+              </div>
+            </div>
+          {% empty %}
+            {% if pergunta %}
+              <div class="alert">Não encontrei conteúdo sobre "{{ pergunta }}". Tente usar outras palavras.</div>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

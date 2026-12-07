@@ -1,0 +1,143 @@
+"""Agente Domínio: guarda o conhecimento e o busca na web quando necessário.
+
+Primeiro consulta a base de conhecimento (Objeto_Ensino). Se não houver
+resposta, busca na Wikipedia em português e guarda o resultado na base, que
+fica maior a cada pergunta nova, como propunha o TCC. Em 2013 a busca externa
+raspava os resultados do Google; a API da Wikipedia é estável e permite esse uso.
+"""
+
+import json
+import logging
+import re
+import unicodedata
+from urllib.error import URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+from django.conf import settings
+from django.db.models import Q
+
+from tutorinteligente.models import Objeto_Ensino
+
+logger = logging.getLogger(__name__)
+
+# Artigos, preposições, pronomes e palavras de pergunta descartados da busca.
+STOPWORDS = set(
+    """
+    a o as os um uma uns umas de do da dos das d em no na nos nas num numa
+    por pelo pela pelos pelas para pra pro com sem sob sobre entre ate
+    e ou mas que se ao aos à às é ser são foi era sao
+    eu tu ele ela nos vos eles elas me te lhe meu minha seu sua
+    isso isto esse essa este esta aquele aquela qual quais quem
+    como onde quando porque porquê quanto quantos quantas
+    o que oque explique explica significa significado defina definicao definição
+    """.split()
+)
+
+# Tamanho do conteúdo por nível: o nível superior recebe o texto mais completo.
+TAMANHO_CONTEUDO = {1: 2500, 2: 8000}
+MAX_RESULTADOS = 3
+
+
+def normalizar(texto):
+    texto = unicodedata.normalize("NFKD", texto.lower())
+    return "".join(c for c in texto if not unicodedata.combining(c))
+
+
+def palavras_chave(pergunta):
+    """Extrai as palavras relevantes da pergunta, sem stopwords e pontuação."""
+    stop = {normalizar(p) for p in STOPWORDS}
+    palavras = re.findall(r"\w+", pergunta.lower())
+    return [p for p in palavras if normalizar(p) not in stop and len(p) > 1]
+
+
+class Dominio:
+    def acao(self, percepcao, pergunta, nivel_objeto_ensino):
+        if percepcao == "enviar_objeto_ensino":
+            return self.procurar_objeto_ensino(pergunta, nivel_objeto_ensino)
+        raise ValueError(f"Percepção desconhecida: {percepcao}")
+
+    def procurar_objeto_ensino(self, pergunta, nivel):
+        objetos = self.buscar_na_base(pergunta, nivel)
+        if objetos:
+            return objetos
+        objeto = self.buscar_na_web(pergunta, nivel)
+        return [objeto] if objeto else []
+
+    def buscar_na_base(self, pergunta, nivel):
+        termos = palavras_chave(pergunta)
+        if not termos:
+            return []
+        filtro = Q()
+        for termo in termos:
+            filtro |= Q(tags__icontains=termo) | Q(titulo__icontains=termo)
+        candidatos = Objeto_Ensino.objects.filter(filtro, nivel=nivel)
+
+        def relevancia(objeto):
+            texto = normalizar(f"{objeto.titulo} {objeto.tags}")
+            return sum(normalizar(t) in texto for t in termos)
+
+        # Exige que a maioria dos termos da pergunta apareça no objeto.
+        minimo = max(1, (len(termos) + 1) // 2)
+        ranqueados = sorted(
+            (o for o in candidatos if relevancia(o) >= minimo), key=relevancia, reverse=True
+        )
+        return ranqueados[:MAX_RESULTADOS]
+
+    def buscar_na_web(self, pergunta, nivel):
+        termos = palavras_chave(pergunta)
+        consulta = " ".join(termos) or pergunta
+        pagina = self.consultar_wikipedia(consulta)
+        if not pagina or not pagina.get("extract"):
+            return None
+
+        texto = pagina["extract"].strip()
+        introducao, _, resto = texto.partition("\n\n\n==")
+        conteudo = ("==" + resto) if resto else ""
+        limite = TAMANHO_CONTEUDO.get(nivel, TAMANHO_CONTEUDO[1])
+        if len(conteudo) > limite:
+            conteudo = conteudo[:limite].rsplit(" ", 1)[0] + "…"
+
+        titulo = pagina["title"]
+        url = pagina.get("fullurl", "")
+        existente = Objeto_Ensino.objects.filter(fonte=url, nivel=nivel).first() if url else None
+        if existente:
+            # O artigo já estava na base com outras palavras-chave: amplia as tags.
+            novas = [t for t in termos if normalizar(t) not in normalizar(existente.tags)]
+            if novas:
+                existente.tags = f"{existente.tags} {' '.join(novas)}".strip()
+                existente.save(update_fields=["tags"])
+            return existente
+
+        return Objeto_Ensino.objects.create(
+            titulo=titulo[:255],
+            introducao=introducao.strip(),
+            conteudo=conteudo.strip(),
+            tags=" ".join(dict.fromkeys([*termos, *palavras_chave(titulo)])),
+            nivel=nivel,
+            fonte=url,
+        )
+
+    def consultar_wikipedia(self, consulta):
+        parametros = {
+            "action": "query",
+            "format": "json",
+            "formatversion": "2",
+            "generator": "search",
+            "gsrsearch": consulta,
+            "gsrlimit": "1",
+            "prop": "extracts|info",
+            "inprop": "url",
+            "explaintext": "1",
+            "redirects": "1",
+        }
+        url = f"{settings.STI_WIKIPEDIA_API}?{urlencode(parametros)}"
+        requisicao = Request(url, headers={"User-Agent": settings.STI_USER_AGENT})
+        try:
+            with urlopen(requisicao, timeout=settings.STI_TIMEOUT) as resposta:
+                dados = json.load(resposta)
+        except (URLError, TimeoutError, ValueError) as erro:
+            logger.warning("Falha ao consultar a Wikipedia (%s): %s", consulta, erro)
+            return None
+        paginas = dados.get("query", {}).get("pages", [])
+        return paginas[0] if paginas else None

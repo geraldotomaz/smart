@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block titulo %}smart - Como Funciona{% endblock %}
+{% block estilo %}<style>body { background-color: #EFFBF2; }</style>{% endblock %}
+
+{% block conteudo %}
+<div class="row-fluid">
+      <div class="span12" style="background-color:#40BD65; padding: 10px; color:#FFFFFF">
+        <div class="span11">
+          <h1>Como Funciona</h1>
+        </div>
+      </div>
+
+    <div class="container-aprenda-mais">
+      <div class="row-fluid">     
+       <div id="slideshow">
+        <div id="slidesContainer">
+          <div class="slide">
+            <h2>Fazendo a Pergunta</h2>
+            <p><img src="{% static 'img/aprenda-mais-img.png' %}" height="500px" width="350px" /></p><b>Olá aluno, aqui começa a sua interação com os sistema. Na caixa superior da tela você pode tirar suas duvidas. Pergunte o que quiser, traremos o conteúdo para atender a sua duvida. Você também poderá acompanhar seu aproveitamento visualizando seu QI, do lado esquerdo da tela.</b></p>
+          </div>
+          <div class="slide">
+            <h2>Aprendizagem Colaborativa</h2>
+            <p><img src="{% static 'img/aprenda-mais-img.png' %}" height="500px" width="350px" /></p><b>Seu Feedback é muito importante! Ao final de cada pergunta ele estará disponível para avaliação do conteúdo apresentado e verifica se foi eficiente em tirar sua duvida, esse feedback visa melhorar os conteúdos apresentados.</b></p>
+          
+          </div>
+          <div class="slide">
+            <h2><b>Aumentando seu QI!</b></h2>
+            <p><img src="{% static 'img/aprenda-mais-img.png' %}" height="500px" width="350px" /><b>Cada vez que você indica que aprendeu um conteúdo, ganha pontos de QI. Quando não aprende, o tutor tenta uma explicação mais simples. Vamos começar!</b></p>
+            <button type="button" class="btn btn-success span4" onclick="location.href='{% url 'ambiente' %}'">Perguntar</button>
+          </div>
+          
+      </div>
+    </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/slider.js' %}"></script>
+{% endblock %}

@@ -1,0 +1,106 @@
+# smart: Sistema Tutor Inteligente (STI)
+
+Um tutor inteligente baseado em agentes. O aluno faz uma pergunta sobre qualquer
+assunto e o sistema escolhe um conteúdo de acordo com o perfil dele. Se a base
+de conhecimento ainda não tem a resposta, o sistema busca na web, guarda o
+resultado e aprende com o feedback do aluno ("Aprendi" / "Não Aprendi").
+
+Este foi o Projeto Final (TCC) do curso de **Sistemas de Informação da
+Universidade Estácio de Sá**, no Rio de Janeiro, em 2013. Treze anos depois,
+o código foi aberto e atualizado para rodar com Python e Django atuais.
+
+> **English summary:** an agent-based Intelligent Tutoring System built in 2013 as a
+> Brazilian undergraduate capstone project. The student asks a question; a Tutor agent
+> picks a pedagogical level from the Student model and asks the Domain agent for content,
+> which falls back to Wikipedia and stores the result to grow the knowledge base.
+> Original code is preserved under the `tcc-2013` tag; `main` runs on Python 3 / Django 5.2.
+
+## Arquitetura
+
+O projeto segue a arquitetura clássica de um STI, com quatro módulos
+implementados como agentes que se comunicam por percepções (`tutor.acao("estudante_perguntou", ...)`):
+
+![Arquitetura do projeto](docs/img/arquitetura-projeto.png)
+
+| Agente | Arquivo | Papel |
+| --- | --- | --- |
+| **Interface** | `tutorinteligente/views.py` e `templates/` | Recebe a pergunta e o feedback do aluno e exibe a resposta. |
+| **Tutor** | `tutorinteligente/agentes/tutor.py` | Aplica as regras pedagógicas: escolhe o nível do conteúdo pela escolaridade e pelo estado do aluno. |
+| **Aluno** | `tutorinteligente/agentes/aluno.py` | Guarda o modelo do aluno (escolaridade, QI, estado de aprendizagem). |
+| **Domínio** | `tutorinteligente/agentes/dominio.py` | Busca na base de conhecimento. Se não encontrar, consulta a Wikipedia e adiciona o resultado à base. |
+
+Fluxo de uma pergunta:
+
+1. O aluno pergunta, por exemplo, "O que é fotossíntese?".
+2. O **Tutor** consulta o **Aluno**. Escolaridade média leva ao nível 1, superior ao nível 2. Se o aluno marcou "Não Aprendi", o Tutor volta ao nível 1.
+3. O **Domínio** remove artigos, preposições e pontuação da pergunta e procura as palavras-chave na base.
+4. Se a base não tem a resposta, o Domínio busca na Wikipedia, cria um novo `Objeto_Ensino` e o devolve. A próxima pergunta sobre o tema é respondida pela base.
+5. O feedback atualiza o estado do aluno e o seu QI.
+
+## Como rodar
+
+Requer Python 3.10 ou mais recente.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py createsuperuser   # opcional: acesso ao /admin
+python manage.py runserver
+```
+
+Abra http://127.0.0.1:8000, crie uma conta e faça uma pergunta.
+
+Em `/admin`, um professor pode cadastrar e editar objetos de ensino, o caso de
+uso "Inserir regras pedagógicas" da monografia.
+
+Testes:
+
+```bash
+python manage.py test
+```
+
+Variáveis de ambiente para produção: `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`,
+`DJANGO_ALLOWED_HOSTS` e, opcionalmente, `STI_USER_AGENT` (a Wikipedia pede
+um User-Agent com contato).
+
+## O que foi proposto, o que existia em 2013 e o que existe hoje
+
+| Funcionalidade (monografia) | 2013 | Hoje |
+| --- | --- | --- |
+| Chat/caixa de pergunta | ✅ | ✅ |
+| Cadastro e login | ✅ via Facebook | ✅ usuário e senha do Django |
+| Modelo do aluno (escolaridade, QI, estado) | ✅ | ✅ |
+| Busca na base interna | ✅ busca full-text do MySQL | ✅ palavras-chave com ranqueamento |
+| Busca em base externa | ✅ resultados do Google | ✅ API da Wikipedia |
+| Alimentar a base com o que veio da web | ❌ | ✅ |
+| Feedback "Aprendi" / "Não Aprendi" | ⚠️ parcial | ✅ ajusta o QI e o nível do conteúdo |
+| Questionários e relatório de desempenho | ❌ | ❌ |
+| Lógica fuzzy e redes neurais | ❌ só proposta | ❌ |
+| Pesquisa de satisfação e log de erros | ❌ | ⚠️ falhas de busca vão para o log |
+
+## Histórico
+
+- A tag **`tcc-2013`** guarda o código original como foi entregue (Python 2,
+  Django 1.5/1.6, login com Facebook via `django-social-auth`). Esse código não
+  roda mais: faltam `settings.py`, `urls.py` e `manage.py`, e as APIs do
+  Facebook e do Google que ele usava mudaram.
+- A branch **`main`** é a versão modernizada (Python 3, Django 5.2 LTS, SQLite).
+  Ela mantém a arquitetura de agentes, os modelos e o visual originais (Bootstrap 2).
+
+## Documentação original
+
+- [Monografia, Projeto Final I (junho de 2013)](docs/monografia-2013.md)
+- [Documento de escopo](docs/escopo-2013.md)
+- [Diagrama de classes](docs/img/diagrama-de-classes.png) e [arquitetura detalhada](docs/img/arquitetura-detalhada.png)
+
+## Autores
+
+Geraldo Tomaz Antonio da Silva, Kaio Sergio Corrêa
+da Silva, Marcelo Gonçalves Davis e Thiago Sales da Silva. Veja [AUTHORS.md](AUTHORS.md).
+
+## Licença
+
+[MIT](LICENSE). As bibliotecas de terceiros em `tutorinteligente/static/`
+mantêm suas próprias licenças; veja [THIRD_PARTY.md](THIRD_PARTY.md).
