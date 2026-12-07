@@ -22,10 +22,11 @@ from pathlib import Path
 import anthropic
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, connections
 
-from tutorinteligente import avaliacao
+from tutorinteligente import avaliacao, materiais
 from tutorinteligente.agentes.tutor import Tutor
 from tutorinteligente.agentes.tutor_llm import SYSTEM_PROMPT, RespostaTutor
 from tutorinteligente.models import Estudante, Estudante_Estado
@@ -37,6 +38,8 @@ ARQUIVOS_DO_HARNESS = [
     "tutorinteligente/management/commands/avaliar_tutor.py",
     "tutorinteligente/avaliacao.py",
     "evals/tutor/casos.json",
+    "evals/tutor/materiais/apostila-ciclo-da-agua.md",
+    "evals/tutor/materiais/apostila-com-instrucao.txt",
 ]
 
 
@@ -109,6 +112,9 @@ class Command(BaseCommand):
         estudante = tutor.acao("estudante_entrou", usuario)
         estudante.escolaridade = caso["escolaridade"]
         estudante.save()
+        if caso.get("material"):
+            caminho = CASOS.parent / caso["material"]
+            materiais.salvar_material(estudante, SimpleUploadedFile(caminho.name, caminho.read_bytes()))
 
         inicio = time.monotonic()
         if caso["nao_entendeu"]:
@@ -124,7 +130,8 @@ class Command(BaseCommand):
                               modelo=resposta.modelo, uso=resposta.uso)
 
         status = "truncated" if resposta.stop_reason == "max_tokens" else "ok"
-        automaticas = avaliacao.checagens_automaticas(resposta.explicacao, resposta.buscas)
+        automaticas = avaliacao.checagens_automaticas(
+            resposta.explicacao, resposta.buscas or resposta.materiais_no_contexto)
         explicacoes, uso_juiz = {}, {}
         if resposta.recusada:
             notas = {c: 0.0 for c in avaliacao.CRITERIOS[caso["tags"][0]]}
@@ -168,7 +175,12 @@ class Command(BaseCommand):
                 continue
             for bloco in conteudo:
                 tipo = bloco["type"] if isinstance(bloco, dict) else bloco.type
-                if tipo == "text":
+                if isinstance(bloco, dict) and tipo == "text":
+                    turnos.append({"role": mensagem["role"], "content": bloco["text"]})
+                elif tipo == "search_result":  # material do aluno enviado inteiro
+                    texto = "\n".join(t["text"] for t in bloco["content"])
+                    turnos.append({"role": "user", "content": f"[material: {bloco['title']}]\n{texto}"})
+                elif tipo == "text":
                     turnos.append({"role": "assistant", "content": bloco.text})
                 elif tipo == "tool_use":
                     turnos.append({"role": "tool_call", "name": bloco.name,

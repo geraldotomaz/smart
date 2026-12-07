@@ -398,6 +398,21 @@ class CorretorTest(TestCase):
         markdown = avaliacao.checagens_automaticas("**Fotossíntese**\n- luz\nEntendeu?", busca)
         self.assertEqual(markdown["sem_markdown"], 0.0)
 
+    def test_juiz_ve_materiais_enviados_inteiros_e_resultados_de_busca(self):
+        material = {"type": "search_result", "source": "material:1#1", "title": "resumo.txt, trecho 1",
+                    "content": [{"type": "text", "text": "texto do material"}]}
+        busca = {**material, "source": "https://x", "title": "Wiki", "content": [{"type": "text", "text": "da wiki"}]}
+        mensagens = [
+            {"role": "user", "content": [{"type": "text", "text": "intro"}, material, {"type": "text", "text": "?"}]},
+            {"role": "assistant", "content": []},
+            {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": [busca]}]},
+        ]
+        texto = avaliacao.textos_das_fontes(mensagens)
+        self.assertIn("[resumo.txt, trecho 1] (material:1#1)\ntexto do material", texto)
+        self.assertIn("da wiki", texto)
+        # Material lido inteiro conta como busca feita.
+        self.assertEqual(avaliacao.checagens_automaticas("x [1] ok?", 2)["busca_feita"], 1.0)
+
     def test_aprovado_exige_todos_os_criterios_da_categoria(self):
         juiz_ok = {c: 1.0 for c in avaliacao.DO_JUIZ}
         auto_ok = {c: 1.0 for c in avaliacao.AUTOMATICOS}
@@ -469,9 +484,231 @@ class ExecutorDoEvalTest(TransactionTestCase):
         linhas = [_json.loads(l) for l in (saida / "results.jsonl").read_text().splitlines()]
         self.assertEqual({l["grade"]["aprovado"] for l in linhas}, {0.0})
 
+    def test_caso_com_material_envia_o_arquivo_antes(self):
+        pasta = _Path(_tempfile.mkdtemp())
+        claude = ClaudeRoteado(True)
+        comando = "tutorinteligente.management.commands.avaliar_tutor"
+        julgados = []
+        julgar = avaliacao.julgar
+
+        def espiar(client, caso, explicacao, fontes, modelo=avaliacao.MODELO_JUIZ):
+            julgados.append(fontes)
+            return julgar(client, caso, explicacao, fontes, modelo)
+
+        with mock.patch(f"{comando}.FLUXO", pasta), \
+                mock.patch(f"{comando}.Command._criar_banco_temporario", return_value=None), \
+                mock.patch(f"{comando}.connection.creation.destroy_test_db"), \
+                mock.patch(f"{comando}.connections.close_all"), \
+                mock.patch("tutorinteligente.agentes.tutor_llm.anthropic.Anthropic", return_value=claude), \
+                mock.patch.object(avaliacao, "cliente", return_value=claude), \
+                mock.patch.object(avaliacao, "julgar", espiar), \
+                mock.patch.object(Dominio, "consultar_wikipedia", return_value=PAGINA_WIKIPEDIA):
+            erros = StringIO()
+            call_command("avaliar_tutor", "--approve-harness", "--casos", "mat-mat-01", "--reps", "1",
+                         "--paralelo", "1", stdout=StringIO(), stderr=erros)
+        self.assertEqual(erros.getvalue(), "")
+        self.assertIn("sigla ECPI", julgados[0])  # o juiz vê o material do aluno
+        self.assertTrue(Material.objects.filter(nome_arquivo="apostila-ciclo-da-agua.md").exists())
+
     def test_executor_alterado_exige_nova_aprovacao(self):
         pasta = _Path(_tempfile.mkdtemp())
         (pasta / "harness_aprovado.json").write_text('{"sha256": "outro"}')
         with mock.patch("tutorinteligente.management.commands.avaliar_tutor.FLUXO", pasta):
             with self.assertRaisesMessage(Exception, "--approve-harness"):
                 call_command("avaliar_tutor", stdout=StringIO())
+
+
+# ---------------------------------------------------------------------------
+# Fase 2: "Meus materiais"
+# ---------------------------------------------------------------------------
+from django.core.files.uploadedfile import SimpleUploadedFile
+
+from tutorinteligente import materiais
+from tutorinteligente.models import Material
+
+
+def _pdf(*paginas):
+    """PDF mínimo com uma linha de texto por página (página vazia = sem texto, como um escaneado)."""
+    objetos = ["<< /Type /Catalog /Pages 2 0 R >>", None,
+               "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    filhos = []
+    for texto in paginas:
+        conteudo = f"BT /F1 12 Tf 72 720 Td ({texto}) Tj ET".encode("latin-1") if texto else b""
+        objetos.append(f"<< /Length {len(conteudo)} >>\nstream\n".encode("latin-1") + conteudo + b"\nendstream")
+        objetos.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                       f"/Resources << /Font << /F1 3 0 R >> >> /Contents {len(objetos)} 0 R >>")
+        filhos.append(f"{len(objetos)} 0 R")
+    objetos[1] = f"<< /Type /Pages /Kids [{' '.join(filhos)}] /Count {len(filhos)} >>"
+    saida, posicoes = bytearray(b"%PDF-1.4\n"), []
+    for numero, corpo in enumerate(objetos, start=1):
+        posicoes.append(len(saida))
+        corpo = corpo if isinstance(corpo, bytes) else corpo.encode("latin-1")
+        saida += f"{numero} 0 obj\n".encode() + corpo + b"\nendobj\n"
+    xref = len(saida)
+    saida += f"xref\n0 {len(objetos) + 1}\n0000000000 65535 f \n".encode()
+    saida += "".join(f"{p:010d} 00000 n \n" for p in posicoes).encode()
+    saida += f"trailer\n<< /Size {len(objetos) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return bytes(saida)
+
+
+def _arquivo(nome, dados):
+    return SimpleUploadedFile(nome, dados if isinstance(dados, bytes) else dados.encode("utf-8"))
+
+
+APOSTILA = ("A mitocôndria é a usina de energia da célula. Ela produz ATP pela respiração celular.\n\n"
+            "O ribossomo fabrica proteínas.")
+
+
+class MateriaisTest(TestCase):
+    def setUp(self):
+        self.usuario = User.objects.create_user("ana", password="senha-forte-123", first_name="Ana")
+        self.estudante = Aluno().acao("informar_dados_estudante", self.usuario)
+
+    def test_pdf_vira_paginas_pesquisaveis(self):
+        material = materiais.salvar_material(
+            self.estudante, _arquivo("bio.pdf", _pdf("Fotossintese usa luz e clorofila nas folhas.",
+                                                     "Mitocondria produz energia para a celula.")))
+        self.assertEqual((material.tipo, material.paginas.count()), ("pdf", 2))
+        encontradas = materiais.buscar(self.estudante, "o que faz a mitocôndria?")
+        self.assertEqual([p.rotulo for p in encontradas], ["bio.pdf, p. 2"])
+
+    def test_texto_vira_trechos_e_busca_ignora_acentos(self):
+        materials = materiais.salvar_material(self.estudante, _arquivo("resumo.txt", APOSTILA))
+        self.assertEqual(materials.tipo, "txt")
+        self.assertEqual(materiais.buscar(self.estudante, "mitocondria")[0].rotulo, "resumo.txt, trecho 1")
+        self.assertEqual(materiais.buscar(self.estudante, "fotossíntese"), [])
+
+    def test_texto_em_cp1252_e_lido(self):
+        materiais.salvar_material(self.estudante, _arquivo("antigo.md", "Função quadrática".encode("cp1252")))
+        self.assertEqual(Material.objects.get().paginas.get().texto, "Função quadrática")
+
+    def test_rejeita_arquivos_invalidos(self):
+        casos = [
+            (_arquivo("foto.png", b"\x89PNG"), "PDF, TXT ou Markdown"),
+            (_arquivo("falso.pdf", b"nada a ver"), "não parece ser um PDF"),
+            (_arquivo("escaneado.pdf", _pdf("", "")), "digitalizado"),
+            (_arquivo("vazio.txt", b"  \n "), "vazio"),
+        ]
+        for arquivo, motivo in casos:
+            with self.subTest(arquivo.name), self.assertRaisesMessage(materiais.MaterialInvalido, motivo):
+                materiais.salvar_material(self.estudante, arquivo)
+        self.assertFalse(Material.objects.exists())
+
+    def test_limites_de_tamanho_paginas_e_quantidade(self):
+        with override_settings(STI_MATERIAL_MAX_BYTES=10), \
+                self.assertRaisesMessage(materiais.MaterialInvalido, "passa de"):
+            materiais.salvar_material(self.estudante, _arquivo("grande.txt", "x" * 11))
+        with override_settings(STI_MATERIAL_MAX_PAGINAS=1), \
+                self.assertRaisesMessage(materiais.MaterialInvalido, "mais de 1 páginas"):
+            materiais.salvar_material(self.estudante, _arquivo("longo.pdf", _pdf("um texto", "outro texto")))
+        with override_settings(STI_MATERIAL_MAX_CARACTERES=5), \
+                self.assertRaisesMessage(materiais.MaterialInvalido, "longo demais"):
+            materiais.salvar_material(self.estudante, _arquivo("texto.txt", "texto comprido"))
+        with override_settings(STI_MATERIAIS_MAX_ARQUIVOS=1):
+            materiais.salvar_material(self.estudante, _arquivo("um.txt", "primeiro"))
+            with self.assertRaisesMessage(materiais.MaterialInvalido, "Apague algum"):
+                materiais.salvar_material(self.estudante, _arquivo("dois.txt", "segundo"))
+
+    def test_materiais_de_um_aluno_nao_aparecem_para_outro(self):
+        materiais.salvar_material(self.estudante, _arquivo("ana.txt", APOSTILA))
+        outro = Aluno().acao("informar_dados_estudante", User.objects.create_user("beto", password="x"))
+        self.assertEqual(materiais.buscar(outro, "mitocôndria"), [])
+
+
+class MateriaisTelaTest(TestCase):
+    def setUp(self):
+        self.usuario = User.objects.create_user("ana", password="senha-forte-123", first_name="Ana")
+        self.client.force_login(self.usuario)
+
+    def test_envia_lista_e_apaga(self):
+        resposta = self.client.post(reverse("meus_materiais"), {"arquivo": _arquivo("resumo.txt", APOSTILA)},
+                                    follow=True)
+        self.assertContains(resposta, "resumo.txt enviado (1 trechos)")
+        self.assertContains(resposta, "<td>resumo.txt</td>", html=True)
+        material = Material.objects.get()
+        resposta = self.client.post(reverse("apagar_material", args=[material.id]), follow=True)
+        self.assertContains(resposta, "resumo.txt apagado")
+        self.assertFalse(Material.objects.exists())
+
+    def test_arquivo_invalido_mostra_motivo(self):
+        resposta = self.client.post(reverse("meus_materiais"), {"arquivo": _arquivo("x.exe", b"MZ")}, follow=True)
+        self.assertContains(resposta, "Envie um arquivo PDF, TXT ou Markdown")
+
+    def test_nao_apaga_material_de_outro_aluno(self):
+        outro = User.objects.create_user("beto", password="x")
+        material = materiais.salvar_material(Aluno().acao("informar_dados_estudante", outro),
+                                             _arquivo("beto.txt", "segredo do beto"))
+        self.assertEqual(self.client.post(reverse("apagar_material", args=[material.id])).status_code, 404)
+        self.assertTrue(Material.objects.filter(id=material.id).exists())
+        self.assertEqual(self.client.get(reverse("apagar_material", args=[material.id])).status_code, 405)
+        self.assertNotContains(self.client.get(reverse("meus_materiais")), "beto.txt")
+
+    @override_settings(STI_LLM_ATIVO=False)
+    def test_modo_classico_mostra_trecho_do_material(self):
+        estudante = Aluno().acao("informar_dados_estudante", self.usuario)
+        materiais.salvar_material(estudante, _arquivo("resumo.txt", APOSTILA))
+        with mock.patch.object(Dominio, "consultar_wikipedia", return_value=None):
+            resposta = self.client.post(reverse("ambiente"), {"pergunta": "o que é mitocondria"})
+        self.assertContains(resposta, "Nos seus materiais")
+        self.assertContains(resposta, "resumo.txt, trecho 1")
+        self.assertContains(resposta, "usina de energia da célula")
+        self.assertNotContains(resposta, "Não encontrei")
+
+
+class TutorComMateriaisTest(TestCase):
+    def setUp(self):
+        self.usuario = User.objects.create_user("ana", password="senha-forte-123", first_name="Ana")
+        self.estudante = Aluno().acao("informar_dados_estudante", self.usuario)
+        materiais.salvar_material(self.estudante, _arquivo("resumo.txt", APOSTILA))
+        beto = Aluno().acao("informar_dados_estudante", User.objects.create_user("beto", password="x"))
+        materiais.salvar_material(beto, _arquivo("beto.txt", "mitocôndria segredo do beto"))
+
+    def test_material_pequeno_vai_inteiro_e_e_citado(self):
+        claude = ClaudeFalso(_resposta(
+            "end_turn",
+            _texto("A mitocôndria produz energia.", _citacao("material:1#1", "resumo.txt, trecho 1", "usina")),
+            _texto(" Onde ela fica?"),
+        ))
+        resposta = TutorLLM(client=claude).responder(self.estudante, "mitocôndria", nivel=1)
+        pedido = claude.pedidos[0]
+        blocos = pedido["messages"][0]["content"]
+        self.assertEqual([b["type"] for b in blocos], ["text", "search_result", "text"])
+        self.assertEqual(blocos[1]["title"], "resumo.txt, trecho 1")
+        self.assertIn("cache_control", blocos[1])
+        self.assertIn("<pergunta>", blocos[2]["text"])
+        self.assertNotIn("buscar_meus_materiais", [f["name"] for f in pedido["tools"]])
+        self.assertNotIn("segredo do beto", str(pedido))
+        self.assertEqual(resposta.materiais_no_contexto, 1)
+        self.assertTrue(resposta.fontes[0].eh_material)
+        self.assertEqual(resposta.fontes[0].url, "")
+
+    @override_settings(STI_MATERIAIS_CONTEXTO=10)
+    def test_material_grande_e_buscado_por_ferramenta(self):
+        claude = ClaudeFalso(
+            _resposta("tool_use", _usa_ferramenta("buscar_meus_materiais", "mitocôndria")),
+            _resposta("end_turn", _texto("ok")),
+        )
+        resposta = TutorLLM(client=claude).responder(self.estudante, "mitocôndria", nivel=1)
+        self.assertIsInstance(claude.pedidos[0]["messages"][0]["content"], str)
+        self.assertEqual(claude.pedidos[0]["tools"][0]["name"], "buscar_meus_materiais")
+        resultado = claude.pedidos[1]["messages"][-1]["content"][0]["content"]
+        self.assertEqual([r["title"] for r in resultado], ["resumo.txt, trecho 1"])
+        self.assertNotIn("segredo do beto", str(claude.pedidos[1]))
+        self.assertEqual([(b.rotulo, b.resultados) for b in resposta.buscas], [("seus materiais", 1)])
+
+    def test_aluno_sem_materiais_nao_recebe_ferramenta(self):
+        claude = ClaudeFalso(_resposta("end_turn", _texto("ok")))
+        sem = Aluno().acao("informar_dados_estudante", User.objects.create_user("caio", password="x"))
+        TutorLLM(client=claude).responder(sem, "x", nivel=1)
+        self.assertNotIn("buscar_meus_materiais", [f["name"] for f in claude.pedidos[0]["tools"]])
+        self.assertIsInstance(claude.pedidos[0]["messages"][0]["content"], str)
+
+    @override_settings(STI_LLM_ATIVO=True)
+    def test_tela_mostra_material_como_fonte_sem_link(self):
+        claude = ClaudeFalso(_resposta(
+            "end_turn", _texto("A mitocôndria produz energia.", _citacao("material:1#1", "resumo.txt, trecho 1", "usina"))))
+        self.client.force_login(self.usuario)
+        with mock.patch("tutorinteligente.agentes.tutor_llm.anthropic.Anthropic", return_value=claude):
+            resposta = self.client.post(reverse("ambiente"), {"pergunta": "mitocôndria"})
+        self.assertContains(resposta, "resumo.txt, trecho 1 <small class=\"muted\">(seu material)</small>", html=True)
+        self.assertContains(resposta, "O tutor leu seus materiais (1 página ou trecho)")

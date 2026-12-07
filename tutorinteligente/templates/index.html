@@ -43,11 +43,14 @@
               <ol>
                 {% for fonte in resposta.fontes %}
                   <li>
-                    {% if fonte.url %}<a href="{{ fonte.url }}" target="_blank" rel="noopener">{{ fonte.titulo }}</a>{% else %}{{ fonte.titulo }} <small class="muted">(base do STI)</small>{% endif %}
+                    {% if fonte.url %}<a href="{{ fonte.url }}" target="_blank" rel="noopener">{{ fonte.titulo }}</a>{% elif fonte.eh_material %}{{ fonte.titulo }} <small class="muted">(seu material)</small>{% else %}{{ fonte.titulo }} <small class="muted">(base do STI)</small>{% endif %}
                     {% if "wikipedia.org" in fonte.url %}<small class="muted">(texto da Wikipedia, licença <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br" target="_blank" rel="noopener">CC BY-SA 4.0</a>)</small>{% endif %}
                   </li>
                 {% endfor %}
               </ol>
+            {% endif %}
+            {% if resposta.materiais_no_contexto %}
+              <p><small class="muted">O tutor leu seus materiais ({{ resposta.materiais_no_contexto }} página{{ resposta.materiais_no_contexto|pluralize }} ou trecho{{ resposta.materiais_no_contexto|pluralize }}).</small></p>
             {% endif %}
             {% if resposta.buscas %}
               <p><small class="muted">O tutor pesquisou:
@@ -56,6 +59,13 @@
             {% endif %}
             {% if not resposta.recusada %}{% include "_feedback.html" %}{% endif %}
           {% else %}
+          {% if trechos %}
+            <h2>Nos seus materiais</h2>
+            {% for trecho in trechos %}
+              <h4>{{ trecho.rotulo }}</h4>
+              <div class="resposta well">{{ trecho.texto }}</div>
+            {% endfor %}
+          {% endif %}
           {% for item in resposta %}
             <h2>{{ item.titulo }}</h2>
 
@@ -75,7 +85,7 @@
 
             {% include "_feedback.html" %}
           {% empty %}
-            {% if pergunta %}
+            {% if pergunta and not trechos %}
               <div class="alert">Não encontrei {% if objetos_vistos %}outro {% endif %}conteúdo sobre "{{ pergunta }}". Tente usar outras palavras.</div>
             {% endif %}
           {% endfor %}

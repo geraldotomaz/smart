@@ -76,8 +76,10 @@ só na sua máquina (o git o ignora) e é lido pelo Django ao iniciar.
 - `STI_LLM=0` força o modo clássico; `STI_LLM=1` força o modo com IA.
 - `STI_LLM_MODELO` troca o modelo (padrão `claude-opus-5-5`).
 - **Custo:** cada pergunta gera chamadas à API, cobradas na organização do Console.
-- **Privacidade:** a pergunta, a escolaridade e o QI do aluno, e os textos
-  encontrados nas buscas, são enviados à API da Anthropic. O nome do aluno não é.
+- **Privacidade:** a pergunta, a escolaridade e o QI do aluno, os textos
+  encontrados nas buscas e o texto dos materiais que ele enviou são enviados à
+  API da Anthropic. O nome do aluno não é. Dos materiais, o sistema guarda só o
+  texto (nunca o arquivo), visível apenas para o dono, que pode apagá-lo.
 - Se a API falhar, o tutor volta ao modo clássico e avisa na tela.
 
 Testes (nunca chamam a API):
@@ -100,6 +102,7 @@ um User-Agent com contato).
 | Chat/caixa de pergunta | ✅ | ✅ |
 | Cadastro e login | ✅ via Facebook | ✅ usuário e senha do Django |
 | Tutor que explica no nível do aluno e cita fontes | ❌ | ✅ com o Claude (opcional) |
+| Aluno envia os próprios materiais (PDF, TXT, Markdown) | ❌ | ✅ "Meus materiais", com citação por página |
 | Modelo do aluno (escolaridade, QI, estado) | ✅ | ✅ |
 | Busca na base interna | ✅ busca full-text do MySQL | ✅ palavras-chave com ranqueamento |
 | Busca em base externa | ✅ resultados do Google | ✅ API da Wikipedia |

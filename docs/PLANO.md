@@ -7,7 +7,7 @@ Aluno, Domínio) e trocar o "cérebro" de cada um pelo que existe hoje.
 Claude, usa a base local e a Wikipedia (como hoje). Com credencial, o Tutor
 passa a ser um agente com LLM. Os testes automáticos nunca chamam a API.
 
-## Fase 1: Tutor agêntico + evals iniciais
+## Fase 1: Tutor agêntico + evals iniciais ✅
 - O Agente Tutor usa o Claude e recebe ferramentas: buscar na base de
   conhecimento e buscar na Wikipedia. O próprio modelo decide o que buscar,
   quantas vezes e com quais termos (RAG agêntico).
@@ -21,12 +21,17 @@ passa a ser um agente com LLM. Os testes automáticos nunca chamam a API.
   nível, pergunta de verificação, citações). Comando separado, porque custa
   chamadas à API. Esta primeira rodada é a base de comparação das próximas.
 
-## Fase 2: "Meus materiais" (upload pelo aluno)
+## Fase 2: "Meus materiais" (upload pelo aluno) ✅
 - O aluno envia PDF, TXT ou Markdown. Cada arquivo só é visível para o dono.
 - Arquivos pequenos vão inteiros para o modelo (contexto longo, com cache),
   com citação por página.
 - Prioridade da busca: materiais do aluno, base geral, Wikipedia.
 - Limites de tipo e tamanho; o aluno pode apagar os arquivos.
+- Feito: o sistema guarda só o texto, por página (PDF) ou trecho (TXT/MD).
+  Até 60 mil caracteres no total, os materiais vão inteiros ao modelo, com
+  cache; acima disso, o tutor usa a ferramenta buscar_meus_materiais. No modo
+  sem IA, os trechos encontrados aparecem antes da base e da Wikipedia. PDF
+  digitalizado (só imagem) é recusado: OCR fica para depois.
 
 ## Fase 3: Contextual Retrieval
 - Para acervos grandes: textos quebrados em trechos, cada trecho com uma frase

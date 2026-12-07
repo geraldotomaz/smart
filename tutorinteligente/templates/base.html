@@ -31,6 +31,7 @@
             {% with url=request.resolver_match.url_name %}
             <ul class="nav">
               <li {% if url == 'ambiente' %}class="active"{% endif %}><a href="{% url 'ambiente' %}">Home</a></li>
+              {% if user.is_authenticated %}<li {% if url == 'meus_materiais' %}class="active"{% endif %}><a href="{% url 'meus_materiais' %}">Meus materiais</a></li>{% endif %}
               <li {% if url == 'como_funciona' %}class="active"{% endif %}><a href="{% url 'como_funciona' %}">Como Funciona</a></li>
               <li {% if url == 'sobre' %}class="active"{% endif %}><a href="{% url 'sobre' %}">Sobre</a></li>
             </ul>

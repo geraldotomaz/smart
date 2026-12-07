@@ -11,6 +11,7 @@ import anthropic
 from django.conf import settings
 
 from tutorinteligente.agentes.aluno import Aluno
+from tutorinteligente import materiais
 from tutorinteligente.agentes.dominio import Dominio
 from tutorinteligente.models import Estudante, Estudante_Estado
 
@@ -28,6 +29,7 @@ class Tutor:
         self.usou_ia = False
         self.falha_ia = False
         self.erro_ia = None
+        self.trechos = []  # modo clássico: páginas dos materiais do aluno
 
     def acao(self, percepcao, usuario, pergunta=None, objetos_vistos=()):
         if percepcao == "estudante_entrou":
@@ -73,4 +75,11 @@ class Tutor:
                 logger.warning("Tutor com IA indisponível, usando o modo clássico: %r", erro)
                 self.falha_ia = True
                 self.erro_ia = erro
+        # Modo clássico: primeiro os materiais do próprio aluno, depois a base e a Wikipedia.
+        estudante = self.aluno.acao("informar_dados_estudante", usuario)
+        if not excluir:
+            self.trechos = [
+                {"rotulo": p.rotulo, "texto": materiais.trecho_em_volta(p, pergunta)}
+                for p in materiais.buscar(estudante, pergunta, limite=3)
+            ]
         return self.dominio.acao("enviar_objeto_ensino", pergunta, nivel, excluir=excluir)

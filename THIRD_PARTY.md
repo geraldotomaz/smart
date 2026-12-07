@@ -16,6 +16,10 @@ suas próprias licenças (indicadas no cabeçalho de cada arquivo):
 | LESS 1.3.3 (Alexis Sellier) | `tutorinteligente/static/assets/js/less.js` | Apache-2.0 |
 | UglifyJS (via uglifyweb) | `tutorinteligente/static/assets/js/uglify.js` | BSD |
 
+Dependências Python instaladas pelo `requirements.txt` (não incluídas no repositório):
+Django (BSD-3-Clause), anthropic (MIT) e pypdf (BSD-3-Clause, leitura dos PDFs
+enviados em "Meus materiais").
+
 Alguns ícones em `tutorinteligente/static/img/` (por exemplo `facebook-button.png` e os ícones
 de cérebro, curtida e interrogação) foram obtidos na época e sua origem não foi
 registrada. Se você é autor de algum deles e deseja crédito ou remoção, abra

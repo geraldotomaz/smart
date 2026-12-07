@@ -87,3 +87,59 @@ class Objeto_Ensino(models.Model):
     def save(self, *args, **kwargs):
         self.tags = normalizar(self.tags)
         super().save(*args, **kwargs)
+
+
+class Material(models.Model):
+    """Arquivo enviado pelo aluno ("Meus materiais"). Só o texto é guardado, não o arquivo."""
+
+    PDF, TXT, MD = "pdf", "txt", "md"
+    TIPOS = [(PDF, "PDF"), (TXT, "Texto"), (MD, "Markdown")]
+
+    estudante = models.ForeignKey(Estudante, on_delete=models.CASCADE, related_name="materiais")
+    nome_arquivo = models.CharField(max_length=255, verbose_name="Arquivo")
+    tipo = models.CharField(max_length=3, choices=TIPOS, verbose_name="Tipo")
+    caracteres = models.PositiveIntegerField(default=0, verbose_name="Caracteres")
+    criado_em = models.DateTimeField(auto_now_add=True, verbose_name="Enviado em")
+
+    class Meta:
+        db_table = "sti_material"
+        verbose_name = "Material do aluno"
+        verbose_name_plural = "Materiais do aluno"
+        ordering = ["-criado_em"]
+
+    def __str__(self):
+        return self.nome_arquivo
+
+    @property
+    def unidade(self):
+        """PDF tem páginas; texto é dividido em trechos."""
+        return "p." if self.tipo == self.PDF else "trecho"
+
+
+class PaginaMaterial(models.Model):
+    """Uma página (PDF) ou trecho (texto) de um material, para busca e citação."""
+
+    material = models.ForeignKey(Material, on_delete=models.CASCADE, related_name="paginas")
+    numero = models.PositiveIntegerField()
+    texto = models.TextField()
+    texto_normalizado = models.TextField(editable=False)
+
+    class Meta:
+        db_table = "sti_material_pagina"
+        ordering = ["material", "numero"]
+
+    def __str__(self):
+        return self.rotulo
+
+    @property
+    def rotulo(self):
+        return f"{self.material.nome_arquivo}, {self.material.unidade} {self.numero}"
+
+    @property
+    def fonte(self):
+        return f"material:{self.material_id}#{self.numero}"
+
+    def save(self, *args, **kwargs):
+        # Busca sem acento: "fotossintese" encontra "fotossíntese".
+        self.texto_normalizado = normalizar(self.texto)
+        super().save(*args, **kwargs)

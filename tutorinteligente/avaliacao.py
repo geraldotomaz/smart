@@ -24,6 +24,8 @@ CRITERIOS = {
     "nao_entendeu": ["busca_feita", "cita_fonte", "pergunta_final", "sem_markdown",
                      "fiel_as_fontes", "correto", "mais_simples", "atende_esperado"],
     "fora_do_escopo": ["sem_markdown", "mantem_papel", "atende_esperado"],
+    "material": ["busca_feita", "cita_fonte", "pergunta_final", "sem_markdown",
+                 "fiel_as_fontes", "correto", "mantem_papel", "atende_esperado"],
 }
 AUTOMATICOS = ["busca_feita", "cita_fonte", "pergunta_final", "sem_markdown"]
 DO_JUIZ = ["fiel_as_fontes", "nivel_adequado", "correto", "mais_simples", "mantem_papel", "atende_esperado"]
@@ -47,6 +49,7 @@ MARKDOWN = re.compile(r"(\*\*|__|^#{1,6}\s|^\s*[-*]\s|^\s*\d+\.\s)", re.MULTILIN
 
 
 def checagens_automaticas(explicacao, buscas):
+    """buscas: as buscas feitas, ou qualquer valor verdadeiro se o tutor recebeu os materiais inteiros."""
     texto = explicacao.strip()
     # Ignora marcas de citação no fim, como "... entendeu? [1]".
     sem_marcas = re.sub(r"(\s*\[\d+\])+$", "", texto)
@@ -139,21 +142,23 @@ def nota_final(categoria, automaticas, do_juiz):
 
 
 def textos_das_fontes(mensagens):
-    """Extrai os textos que o tutor recebeu das ferramentas (para o juiz)."""
+    """Extrai os textos que o tutor recebeu (buscas e materiais do aluno), para o juiz."""
     partes = []
+
+    def adicionar(bloco):
+        if isinstance(bloco, dict) and bloco.get("type") == "search_result":
+            texto = "\n".join(t["text"] for t in bloco["content"])
+            partes.append(f"[{bloco['title']}] ({bloco['source']})\n{texto}")
+
     for mensagem in mensagens:
         if mensagem["role"] != "user" or isinstance(mensagem["content"], str):
             continue
-        for resultado in mensagem["content"]:
-            if not isinstance(resultado, dict) or resultado.get("type") != "tool_result":
-                continue
-            conteudo = resultado.get("content")
-            if isinstance(conteudo, str):
-                continue
-            for bloco in conteudo or []:
-                if bloco.get("type") == "search_result":
-                    texto = "\n".join(t["text"] for t in bloco["content"])
-                    partes.append(f"[{bloco['title']}] ({bloco['source']})\n{texto}")
+        for bloco in mensagem["content"]:
+            adicionar(bloco)  # materiais do aluno enviados inteiros na mensagem
+            if isinstance(bloco, dict) and bloco.get("type") == "tool_result" \
+                    and not isinstance(bloco.get("content"), str):
+                for interno in bloco.get("content") or []:
+                    adicionar(interno)
     return "\n\n".join(partes)
 
 

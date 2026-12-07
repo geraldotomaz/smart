@@ -128,3 +128,12 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "loggers": {"tutorinteligente": {"handlers": ["console"], "level": "INFO"}},
 }
+
+# "Meus materiais": limites dos arquivos enviados pelo aluno.
+STI_MATERIAIS_MAX_ARQUIVOS = 10
+STI_MATERIAL_MAX_BYTES = 10 * 1024 * 1024
+STI_MATERIAL_MAX_PAGINAS = 300
+STI_MATERIAL_MAX_CARACTERES = 400_000
+# Até este total de caracteres, os materiais vão inteiros para o modelo (contexto
+# longo); acima, o tutor busca as páginas relevantes com uma ferramenta.
+STI_MATERIAIS_CONTEXTO = 60_000
