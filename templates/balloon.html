@@ -1,0 +1,70 @@
+{% load staticfiles %}
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="product" content="Metro UI CSS Framework">
+    <meta name="description" content="Simple responsive css framework">
+    <meta name="author" content="Sergey S. Pimenov, Ukraine, Kiev">
+
+    <link href="{% css/metro-bootstrap.css" rel="stylesheet %}">
+    <link href="{% css/metro-bootstrap-responsive.css %}" rel="stylesheet">
+    <link href="{% css/docs.css %}" rel="stylesheet">
+    <link href="{% js/prettify/prettify.css %}" rel="stylesheet">
+
+    <!-- Load JavaScript Libraries -->
+    <script src="{% js/jquery/jquery.min.js %}"></script>
+    <script src="{% js/jquery/jquery.widget.min.js %}"></script>
+    <script src="{% js/jquery/jquery.mousewheel.js %}"></script>
+    <script src="{% js/prettify/prettify.js %}"></script>
+
+    <!-- Metro UI CSS JavaScript plugins -->
+    <script src="{% js/metro/metro-loader.js %}"></script>
+
+    <!-- Local JavaScript -->
+    <script src="{% js/docs.js %}"></script>
+    <script src="{% js/github.info.js %}"></script>
+    
+
+    <                    <div class="balloon left span8 offset4">
+title>.:: Smart - Aprender ::.</title>
+</head>
+<body class="metro">
+                <div class="grid">
+                    <div class="row">
+                    <div class="span8 offset4 balloon right">
+                        <div class="padding20">
+                            <div class="frames">
+                                <div id="write" class="frame">
+                                    <textarea data-transform="input-control" placeholder="O que você quer aprender hoje?"></textarea>
+                                </div>
+                                <button class="large info">Perguntar</button>
+                            </div>
+                        </div>
+                    </div>
+                    </div>
+                    <div class="row">
+                        <div class="padding20">
+                            <br>
+                            <br>
+                            <br>
+                            <br>
+                            <br>
+                            <br>
+                            <br>
+                            <br>
+                            <br>
+                            <br>
+                        </div>
+                    </div>
+                    <div class="span4">
+                        <img src="{% images/professor.png  %}" alt="">
+                    </div>
+                    </div>
+                
+            </div>
+    <script src="{% js/hitua.js %}"></script>
+
+</body>
+</html>

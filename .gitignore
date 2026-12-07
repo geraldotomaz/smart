@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Django
+*.sqlite3
+/staticfiles/
+.env
+
+# Editores / SO
+*.swp
+.DS_Store
+.idea/
+.vscode/
+
+# Código de terceiros sem licença confirmada (não usado pelo projeto)
+agentes/gsearch.py

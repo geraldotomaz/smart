@@ -1,0 +1,93 @@
+{% load staticfiles %}
+
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Sistema Tutor Inteligente</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="">
+    <meta name="author" content="">
+
+    <!-- styles -->
+    <link href="{% static 'css/bootstrap.css' %}" rel="stylesheet">
+    <link href="{% static 'css/bootstrap-responsive.css' %}" rel="stylesheet">
+    <link href="{% static 'css/style.css' %}" rel="stylesheet">
+
+    <style>
+    
+
+  </style>
+
+  </head>
+
+  <body>
+    <div class="container">
+
+      <div class="row-fluid">
+        <div class="span12">
+          <div class="row">
+            <div class="span10">
+              <img src="{% static 'img/logo.png' %}" class="img-responsive" width="400px"/>
+            </div>
+            <div class="span2">
+              <div class="row">
+                &nbsp;
+              </div>
+              <div class="row">
+               	<a href="{% url 'socialauth_begin' 'facebook' %}">
+                  <img src="{% static 'img/facebook-button.png' %}" class="img-responsive" />
+                </a>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+    <div class="row-fluid">
+      <div class="row-fluid" >
+        <div class="span12" style="background-color:#4194BB; padding-left: 20px; color:#FFFFFF; height: 50px;">
+	  <h2>Aprendizagem continua em um unico ambiente</h2>
+        </div>
+      </div>
+
+      <div class="row-fluid">&nbsp;</div>
+      <div class="container container-como-funciona">
+        <div class="span3">
+          <div class="row"><img src="{% static 'img/brain-icon.png' %}" height="150px" width="150px" /></div>
+          <div class="row">&nbsp;</div>
+          <div class="row"><h3>Aprenda Mais</h3></div>
+          <div class="row">&nbsp;</div>
+          <div class="row">
+            <h4>
+              Após você entrar no sistema com seu login do Facebook, faça uma pergunta ao Tutor Smart sobre algum tema, uma dúvida ou uma máteria, ele selecionará um estudo feito para você, de acordo com seu perfil.
+            </h4>
+          </div>
+        </div>
+        <div class="span3 offset1">
+          <div class="row"><img src="{% static 'img/like-icon.png' %}" height="150px" width="150px" /></div>
+          <div class="row">&nbsp;</div>
+          <div class="row"><h3>Dê seu Feedback</h3></div>
+          <div class="row">&nbsp;</div>
+            <div class="row">
+              <h4>
+                Após o Smart lhe enviar um estudo, informe a ele se o estudo foi bom ou não, clicando nas opções 'Aprendi' ou 'Não Aprendi', com isso seus etudos irão ficar cada vez únicos, feitos sob medida. 
+              </h4>
+            </div>
+        </div>
+        <div class="span3 offset1">
+          <div class="row"><img src="{% static 'img/interrogacao-icon.png' %}" height="150px" width="150px" /></div>
+          <div class="row">&nbsp;</div>
+          <div class="row"><h3>Ganhe Qi</h3></div>
+          <div class="row">&nbsp;</div>
+          <div class="row">
+            <h4>
+              Quando você informa ao Smart que aprendeu algo, ele irá fazer um teste com você - Para saber testar o conhecimento adquirido. Ele irá fazer perguntas a você sobre o estudo aprendido e com isso ganhará mais Qi. Mais Qi indica que os estudos apresentados serão cada vez mais elaborados e detalhista para você.
+            </h4>
+          </div>
+        </div>
+      </div>
+  </body>
+</html>

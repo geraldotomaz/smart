@@ -1,0 +1,68 @@
+{% load staticfiles %}
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>smart - Tutor Inteligente</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="">
+    <meta name="author" content="">
+    <!-- Le styles -->
+    
+   <link href="{% static 'css/bootstrap.css' %}" rel="stylesheet">
+    <link href="{% static 'css/style.css' %}" rel="stylesheet">
+    <link href="{% static 'css/bootstrap-responsive.css' %}" rel="stylesheet">
+     <style>
+      body {padding-top: 60px;background-color: #EFFBF2}
+    </style>
+
+    <!-- Le HTML5 shim, for IE6-8 support of HTML5 elements -->
+    <!--[if lt IE 9]>
+      <script src="http://html5shim.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+
+
+  </head>
+  <body>
+
+    <div class="navbar navbar-inverse navbar-fixed-top">
+      <div class="navbar-inner">
+        <div class="container">
+          <button type="button" class="btn btn-navbar" data-toggle="collapse" data-target=".nav-collapse">
+            <span class="icon-bar"></span>
+            <span class="icon-bar"></span>
+            <span class="icon-bar"></span>
+          </button>
+          <a class="brand" href="#"><img src="{% static 'img/smart-icon.png' %}" height="20px" width="20px" /> smart</a>
+          <div class="nav-collapse collapse">
+            <ul class="nav">
+              <li><a href="/">Home</a></li>
+              <li><a href="/como_funciona/">Como Funciona</a></li>
+              <li class="active"><a href="/about/">Sobre</a></li>
+            </ul>
+          </div><!--/.nav-collapse -->
+        </div>
+      </div>
+    </div>
+    <div class="row-fluid">
+      <div class="span12" style="background-color:#40BD65; padding: 10px; color:#FFFFFF">
+        <div class="span11">
+          <h1>Sobre</h1>
+        </div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="span8 offset3">
+         <p>Com intuito de aprimorar o conhecimento do aluno, o Smart Tutor Inteligente busca por informações mais precisas. O sistema tem por fundamento representar o conhecimento de forma compreensível para o aluno. Esse sistema faz a ponte no processo de aquisição de conhecimento, no qual existem limitações na transição e representação do conhecimento, onde o mesmo se encontra pré-estabelecido e estático.</p>
+
+          <p>O Smart Tutor Inteligente contribui como um suporte ao processo de ensino e aprendizagem, disponibilizando uma ferramenta poderosa de fácil compreensão. As repostas dadas pelo Tutor Inteligente serão simultâneas, conforme forem solicitadas pelo aluno em caso de dúvida, fazendo com que ele não saia do ambiente de pesquisa para fazer buscas ou esperar o feedback de terceiros. Pode ser customizado, não tem limitações no conhecimento. Trabalha em qualquer domínio em questão.</p>
+
+          <p>Por ser um sistema dinâmico, existe o benefício de trabalhar com resolução de problemas, buscando a melhor solução possível e representado o conhecimento de forma inteligente. O diferencial deste sistema é a forma como trabalha as informações e interage com o aluno. O sistema é mutável, capaz por si próprio, adquirir o conhecimento. Utilizando-se de técnicas que representam o conhecimento simulando a inteligência humana, e isso só é possível e viável utilizando técnicas de Inteligência Artificial.</p>
+
+          <p>Sendo assim, objetivo auxiliar usuários no aprendizado de qualquer disciplina/assunto buscando conteúdo previamente publicado em sites da web “certificados” e de confiança para evitar que alguma informação incorreta seja passada ao usuário.</p>     
+      </div>
+  </div>
+
+  </body>
+</html>
