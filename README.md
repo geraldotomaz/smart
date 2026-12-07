@@ -88,6 +88,8 @@ um User-Agent com contato).
   Facebook e do Google que ele usava mudaram. O único arquivo deixado de fora
   foi `agentes/gsearch.py`, um módulo de terceiros sem licença definida que
   não era usado pelo projeto.
+- Para rodar a versão original como era em 2013 (Python 2.7, Django 1.6 e
+  MySQL, via Docker), veja [legado/README.md](legado/README.md).
 - A branch **`main`** é a versão modernizada (Python 3, Django 5.2 LTS, SQLite).
   Ela mantém a arquitetura de agentes, os modelos e o visual originais (Bootstrap 2).
 
