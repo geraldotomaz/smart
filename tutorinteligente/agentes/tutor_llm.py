@@ -359,24 +359,3 @@ class TutorLLM:
     def _somar_uso(uso, usage):
         for chave in uso:
             uso[chave] += getattr(usage, chave, 0) or 0
-
-
-def textos_das_fontes(mensagens):
-    """Extrai os textos que o tutor recebeu (buscas e materiais do aluno), para o juiz."""
-    partes = []
-
-    def adicionar(bloco):
-        if isinstance(bloco, dict) and bloco.get("type") == "search_result":
-            texto = "\n".join(t["text"] for t in bloco["content"])
-            partes.append(f"[{bloco['title']}] ({bloco['source']})\n{texto}")
-
-    for mensagem in mensagens:
-        if mensagem["role"] != "user" or isinstance(mensagem["content"], str):
-            continue
-        for bloco in mensagem["content"]:
-            adicionar(bloco)  # materiais do aluno enviados inteiros na mensagem
-            if isinstance(bloco, dict) and bloco.get("type") == "tool_result" \
-                    and not isinstance(bloco.get("content"), str):
-                for interno in bloco.get("content") or []:
-                    adicionar(interno)
-    return "\n\n".join(partes)

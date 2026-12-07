@@ -1173,3 +1173,40 @@ class MemoriaNoTutorTest(TestCase):
         self.assertIn("<explicacao_anterior>\nDerivada é taxa de variação.", segunda)
         self.assertIn("<memoria>tem dificuldade com: derivada, limite</memoria>", segunda)
         self.assertEqual(ConhecimentoAluno.objects.get(conceito=derivada).nao_aprendi, 1)
+
+
+class Fase4RobustezTest(TestCase):
+    def setUp(self):
+        self.usuario = User.objects.create_user("ana", password="x")
+        self.estudante = Aluno().acao("informar_dados_estudante", self.usuario)
+        self.client.force_login(self.usuario)
+
+    @override_settings(STI_LLM_ATIVO=True)
+    def test_apagar_material_apaga_as_copias_no_historico(self):
+        materiais.salvar_material(self.estudante, _arquivo("diario.txt", "Meu segredo: a mitocôndria produz ATP."))
+        claude = ClaudeFalso(_resposta("end_turn", _texto("A mitocôndria produz energia.")))
+        with mock.patch("tutorinteligente.agentes.tutor_llm.anthropic.Anthropic", return_value=claude):
+            self.client.post(reverse("ambiente"), {"pergunta": "mitocôndria"})
+        self.assertIn("Meu segredo", Interacao.objects.get().fontes_texto)
+        material = Material.objects.get()
+        self.client.post(reverse("apagar_material", args=[material.id]))
+        self.assertNotIn("Meu segredo", Interacao.objects.get().fontes_texto)
+
+    @override_settings(STI_LLM_ATIVO=True)
+    def test_falha_inesperada_no_classificador_nao_derruba_a_pagina(self):
+        claude = ClaudeFalso(_resposta("end_turn", _texto("ok")))
+
+        def quebra(pergunta, explicacao):
+            raise RuntimeError("inesperado")
+
+        with mock.patch("tutorinteligente.agentes.tutor_llm.anthropic.Anthropic", return_value=claude), \
+                mock.patch("tutorinteligente.views.Tutor", lambda: Tutor(classificar=quebra)):
+            resposta = self.client.post(reverse("ambiente"), {"pergunta": "derivada"})
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIsNone(Interacao.objects.get().conceito)
+
+    def test_conceito_criado_ao_mesmo_tempo_e_reaproveitado(self):
+        existente = Conceito.objects.create(nome="limite")
+        with mock.patch.object(Conceito.objects, "filter", return_value=Conceito.objects.none()):
+            self.assertEqual(conceitos.obter_ou_criar("limite"), existente)
+        self.assertIsNone(conceitos.limpar_nome("pi"))

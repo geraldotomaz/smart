@@ -1,8 +1,9 @@
 """Identifica o conceito de uma pergunta e seus pré-requisitos diretos (Claude Haiku).
 
-Roda depois da resposta do tutor, fora do caminho que o aluno espera. O
-resultado alimenta o grafo compartilhado, por isso passa pela limpeza de
-`conceitos` (nomes curtos, sem ciclos). Qualquer falha vira "sem conceito".
+Roda logo depois da resposta do tutor, na mesma requisição (soma ~1 s à
+espera do aluno). O resultado alimenta o grafo compartilhado, por isso passa
+pela limpeza de `conceitos` (nomes curtos, sem ciclos). Qualquer falha vira
+"sem conceito".
 """
 
 import json

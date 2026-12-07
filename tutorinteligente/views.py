@@ -4,7 +4,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -58,9 +58,13 @@ def aprendi(request):
         avaliacao = Avaliacao.objects.filter(interacao=interacao).first()
         if avaliacao is None:
             try:
-                avaliacao = Avaliacao.objects.create(interacao=interacao, perguntas=quiz.gerar(interacao))
+                perguntas = quiz.gerar(interacao)
+                with transaction.atomic():
+                    avaliacao = Avaliacao.objects.create(interacao=interacao, perguntas=perguntas)
             except quiz.QuizIndisponivel as erro:
                 logger.warning("Avaliação indisponível: %s", erro)
+            except IntegrityError:  # duplo clique: a outra requisição criou primeiro
+                avaliacao = Avaliacao.objects.get(interacao=interacao)
         if avaliacao is not None:
             if interacao.resultado != Interacao.APRENDI:
                 Tutor().acao("estudante_aprendeu", request.user, interacao=interacao, qi=0)
@@ -166,6 +170,9 @@ def apagar_material(request, material_id):
     # Filtrar pelo dono garante que um aluno não apague o material de outro.
     material = get_object_or_404(Material, id=material_id, estudante__usuario=request.user)
     nome = material.nome_arquivo
+    # O texto usado nas respostas fica em Interacao.fontes_texto: apaga essas cópias também.
+    Interacao.objects.filter(estudante=material.estudante,
+                             fontes_texto__contains=f"(material:{material.id}#").update(fontes_texto="")
     material.delete()
     messages.success(request, f"{nome} apagado.")
     return redirect("meus_materiais")

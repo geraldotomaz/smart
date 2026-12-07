@@ -69,7 +69,8 @@ class Tutor:
         resposta = self._responder(pergunta, usuario, excluir, nao_entendeu, explicacao_anterior)
         dados = {"pergunta": pergunta.strip()[:500], "nao_entendeu": nao_entendeu, "com_ia": self.usou_ia}
         if self.usou_ia:
-            from tutorinteligente.agentes.tutor_llm import textos_das_fontes
+            # A mesma extração que o juiz dos evals usa (fica no corretor, que tem hash aprovado).
+            from tutorinteligente.avaliacao import textos_das_fontes
 
             dados["explicacao"] = resposta.explicacao
             dados["fontes_texto"] = textos_das_fontes(resposta.mensagens)[:30000]
@@ -83,7 +84,11 @@ class Tutor:
         if classificar is None and self.usou_ia and settings.STI_CLASSIFICAR:
             from tutorinteligente.classificador import classificar
         if classificar is not None and self.usou_ia and not resposta.recusada:
-            conceito = classificar(pergunta, resposta.explicacao)
+            try:  # melhor esforço: a resposta já está pronta, não pode virar erro 500
+                conceito = classificar(pergunta, resposta.explicacao)
+            except Exception as erro:
+                logger.warning("Falha ao classificar o conceito: %r", erro)
+                conceito = None
             if conceito is not None:
                 return conceito
         return conceitos.identificar(pergunta)

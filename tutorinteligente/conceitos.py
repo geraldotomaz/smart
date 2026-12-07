@@ -7,6 +7,7 @@ e pré-requisitos a partir das perguntas. Por isso tudo o que entra é limpo
 
 import re
 
+from django.db import IntegrityError, transaction
 from django.db.models import F
 
 from tutorinteligente.models import Conceito, ConhecimentoAluno, PreRequisito, normalizar
@@ -18,7 +19,7 @@ def limpar_nome(nome):
     """Nome de conceito aceitável ou None: minúsculas, letras/espaços/hífen, até 60 caracteres."""
     nome = re.sub(r"[^\w\s-]|\d|_", " ", (nome or "").lower())
     nome = re.sub(r"\s+", " ", nome).strip(" -")
-    if not nome or len(nome) > 60 or len(nome.split()) > MAX_PALAVRAS:
+    if not nome or len(nome) < 3 or len(nome) > 60 or len(nome.split()) > MAX_PALAVRAS:
         return None
     return nome
 
@@ -27,8 +28,15 @@ def obter_ou_criar(nome):
     nome = limpar_nome(nome)
     if nome is None:
         return None
-    conceito = Conceito.objects.filter(chave=normalizar(nome)).first()
-    return conceito or Conceito.objects.create(nome=nome)
+    chave = normalizar(nome)
+    conceito = Conceito.objects.filter(chave=chave).first()
+    if conceito is not None:
+        return conceito
+    try:
+        with transaction.atomic():
+            return Conceito.objects.create(nome=nome)
+    except IntegrityError:  # outra requisição criou o mesmo conceito ao mesmo tempo
+        return Conceito.objects.get(chave=chave)
 
 
 def depende_de(conceito, alvo):
