@@ -26,3 +26,6 @@ tutorinteligente/agentes/gsearch.py
 
 # Modelos de embeddings baixados pelo fastembed
 .cache/
+
+# Monografia de 2013: fica só local, não vai para o repositório
+docs/monografia-2013.md

@@ -53,7 +53,7 @@ python manage.py runserver
 Abra http://127.0.0.1:8000, crie uma conta e faça uma pergunta.
 
 Em `/admin`, um professor pode cadastrar e editar objetos de ensino, o caso de
-uso "Inserir regras pedagógicas" da monografia.
+uso "Inserir regras pedagógicas" do TCC.
 
 ### Tutor com IA (opcional)
 
@@ -118,7 +118,7 @@ um User-Agent com contato).
 
 ## O que foi proposto, o que existia em 2013 e o que existe hoje
 
-| Funcionalidade (monografia) | 2013 | Hoje |
+| Funcionalidade (TCC de 2013) | 2013 | Hoje |
 | --- | --- | --- |
 | Chat/caixa de pergunta | ✅ | ✅ |
 | Cadastro e login | ✅ via Facebook | ✅ usuário e senha do Django |
@@ -152,7 +152,6 @@ um User-Agent com contato).
 
 ## Documentação original
 
-- [Monografia, Projeto Final I (junho de 2013)](docs/monografia-2013.md)
 - [Documento de escopo](docs/escopo-2013.md)
 - [Diagrama de classes](docs/img/diagrama-de-classes.png) e [arquitetura detalhada](docs/img/arquitetura-detalhada.png)
 
