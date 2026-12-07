@@ -160,3 +160,7 @@ STI_CONTEXTO_PARALELO = 6
 STI_QUIZ_MODELO = os.environ.get("STI_QUIZ_MODELO", "claude-sonnet-5-5")
 STI_QUIZ_PERGUNTAS = 3
 STI_QI_POR_ACERTO = 5
+# Depois de cada resposta com IA, o Claude Haiku identifica o conceito e seus
+# pré-requisitos (alimenta o grafo e a memória do aluno). STI_CLASSIFICAR=0 desliga.
+STI_CLASSIFICAR = STI_LLM_ATIVO and not TESTANDO and os.environ.get("STI_CLASSIFICAR") != "0"
+STI_CLASSIFICADOR_MODELO = "claude-haiku-5-5"

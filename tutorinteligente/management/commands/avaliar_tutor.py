@@ -72,6 +72,7 @@ class Command(BaseCommand):
         settings.STI_LLM_ATIVO = True
         # O contexto dos materiais (Haiku) não entra no custo medido: fica desligado no eval.
         settings.STI_CONTEXTUALIZAR = False
+        settings.STI_CLASSIFICAR = False  # idem para o classificador de conceitos (Haiku)
         if opcoes["model"]:
             settings.STI_LLM_MODELO = opcoes["model"]
         self.modelo = settings.STI_LLM_MODELO

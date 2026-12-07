@@ -14,9 +14,8 @@ passa a ser um agente com LLM. Os testes automáticos nunca chamam a API.
 - Regras pedagógicas viram instruções de sistema: explicação adaptada à
   escolaridade, ao QI e ao estado do aluno; método socrático (termina com uma
   pergunta de verificação); só afirma o que está nas fontes, e cita as fontes.
-- "Não Aprendi" pede outra explicação, mais simples. Limitação: o modelo não
-  recebe a explicação anterior, então não há garantia de que a nova seja
-  diferente. Resolve-se na fase 5, com o histórico da conversa.
+- "Não Aprendi" pede outra explicação, mais simples, e (desde a fase 4) envia
+  ao modelo a explicação anterior, para que a nova seja diferente.
 - Evals: conjunto de perguntas com critérios (apoiada nas fontes, adequada ao
   nível, pergunta de verificação, citações). Comando separado, porque custa
   chamadas à API. Esta primeira rodada é a base de comparação das próximas.
@@ -47,7 +46,7 @@ passa a ser um agente com LLM. Os testes automáticos nunca chamam a API.
   (bge-reranker-v2-m3) se os evals mostrarem necessidade; contextualizar em
   segundo plano (hoje o envio espera o Haiku terminar).
 
-## Fase 4: Modelo do aluno: avaliação, memória e grafo de pré-requisitos
+## Fase 4: Modelo do aluno: avaliação, memória e grafo de pré-requisitos ✅
 - Depois de "Aprendi", perguntas geradas sobre o conteúdo (saída estruturada).
   O QI sobe pelos acertos.
 - Histórico e relatório de desempenho (objetivos do TCC).
@@ -55,6 +54,13 @@ passa a ser um agente com LLM. Os testes automáticos nunca chamam a API.
 - Grafo de pré-requisitos ("limites e funções vêm antes de derivadas"): se o
   aluno erra, o tutor volta ao pré-requisito. É o diferencial em relação a um
   chat genérico.
+- Feito: histórico (Interacao) e "Meu desempenho"; avaliação de 3 perguntas
+  (Sonnet 5.5, gabarito só no servidor, +5 de QI por acerto; sem IA, +10);
+  memória por conceito (domina / estudando / dificuldade) enviada ao tutor;
+  grafo compartilhado editável no admin, ampliado pelo Haiku (nomes limpos,
+  sem ciclos); errou a maioria, o sistema sugere o pré-requisito não dominado.
+- Falta: eval da qualidade das perguntas geradas e do classificador; a
+  memória ainda não guarda erros específicos (só a situação por conceito).
 
 ## Fase 5: Interface de chat
 - Conversa com histórico ("explica de novo", "dá um exemplo"), com respostas

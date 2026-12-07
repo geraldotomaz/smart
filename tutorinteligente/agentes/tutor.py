@@ -22,10 +22,11 @@ NIVEL_POR_ESCOLARIDADE = {Estudante.MEDIO: 1, Estudante.SUPERIOR: 2}
 
 
 class Tutor:
-    def __init__(self, aluno=None, dominio=None, tutor_llm=None):
+    def __init__(self, aluno=None, dominio=None, tutor_llm=None, classificar=None):
         self.aluno = aluno or Aluno()
         self.dominio = dominio or Dominio()
         self.tutor_llm = tutor_llm
+        self.classificar = classificar  # função (pergunta, explicacao) -> Conceito; None = padrão
         self.usou_ia = False
         self.falha_ia = False
         self.erro_ia = None
@@ -46,8 +47,9 @@ class Tutor:
         if percepcao == "estudante_nao_aprendeu":
             # Apresenta outro conteúdo, mais simples, no lugar do que o aluno não entendeu.
             self.aluno.acao("registrar_nao_aprendizado", usuario, interacao=interacao)
+            anterior = interacao.explicacao if interacao is not None else ""
             return self.responder_pergunta_estudante(
-                pergunta, usuario, excluir=objetos_vistos, nao_entendeu=True
+                pergunta, usuario, excluir=objetos_vistos, nao_entendeu=True, explicacao_anterior=anterior
             )
 
         raise ValueError(f"Percepção desconhecida: {percepcao}")
@@ -60,21 +62,33 @@ class Tutor:
             return 1
         return NIVEL_POR_ESCOLARIDADE.get(estudante.escolaridade, 1)
 
-    def responder_pergunta_estudante(self, pergunta, usuario, excluir=(), nao_entendeu=False):
+    def responder_pergunta_estudante(self, pergunta, usuario, excluir=(), nao_entendeu=False,
+                                     explicacao_anterior=""):
         if not pergunta or not pergunta.strip():
             return []
-        resposta = self._responder(pergunta, usuario, excluir, nao_entendeu)
+        resposta = self._responder(pergunta, usuario, excluir, nao_entendeu, explicacao_anterior)
         dados = {"pergunta": pergunta.strip()[:500], "nao_entendeu": nao_entendeu, "com_ia": self.usou_ia}
         if self.usou_ia:
             from tutorinteligente.agentes.tutor_llm import textos_das_fontes
 
             dados["explicacao"] = resposta.explicacao
             dados["fontes_texto"] = textos_das_fontes(resposta.mensagens)[:30000]
-        dados["conceito"] = conceitos.identificar(pergunta)
+        dados["conceito"] = self._conceito(pergunta, resposta)
         self.interacao = self.aluno.acao("registrar_interacao", usuario, **dados)
         return resposta
 
-    def _responder(self, pergunta, usuario, excluir, nao_entendeu):
+    def _conceito(self, pergunta, resposta):
+        """Com IA, o classificador identifica o conceito e propõe pré-requisitos; sem IA, o grafo atual."""
+        classificar = self.classificar
+        if classificar is None and self.usou_ia and settings.STI_CLASSIFICAR:
+            from tutorinteligente.classificador import classificar
+        if classificar is not None and self.usou_ia and not resposta.recusada:
+            conceito = classificar(pergunta, resposta.explicacao)
+            if conceito is not None:
+                return conceito
+        return conceitos.identificar(pergunta)
+
+    def _responder(self, pergunta, usuario, excluir, nao_entendeu, explicacao_anterior=""):
         nivel = self.selecionar_nivel(usuario)
         if self.tutor_llm is not None or settings.STI_LLM_ATIVO:
             try:
@@ -82,7 +96,10 @@ class Tutor:
 
                 tutor_llm = self.tutor_llm or TutorLLM(dominio=self.dominio)
                 estudante = self.aluno.acao("informar_dados_estudante", usuario)
-                resposta = tutor_llm.responder(estudante, pergunta, nivel, nao_entendeu=nao_entendeu)
+                resposta = tutor_llm.responder(
+                    estudante, pergunta, nivel, nao_entendeu=nao_entendeu,
+                    memoria=conceitos.resumo_da_memoria(estudante), explicacao_anterior=explicacao_anterior,
+                )
                 self.usou_ia = True
                 return resposta
             except anthropic.AnthropicError as erro:

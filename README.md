@@ -82,6 +82,11 @@ só na sua máquina (o git o ignora) e é lido pelo Django ao iniciar.
   também vai à API no momento do envio, para gerar o contexto de busca
   (desligue com `STI_CONTEXTUALIZAR=0`). Dos materiais, o sistema guarda só o
   texto (nunca o arquivo), visível apenas para o dono, que pode apagá-lo.
+- **Histórico e memória:** as perguntas, as respostas e as notas ficam no banco
+  local. À API vão a explicação (para gerar a avaliação e identificar o
+  conceito, com o Claude Sonnet e o Haiku) e um resumo da memória ("domina X,
+  tem dificuldade com Y"). O aluno apaga histórico e memória em "Meu
+  desempenho". `STI_CLASSIFICAR=0` desliga a identificação de conceitos.
 
 ### Busca semântica nos materiais (opcional)
 
@@ -120,6 +125,9 @@ um User-Agent com contato).
 | Tutor que explica no nível do aluno e cita fontes | ❌ | ✅ com o Claude (opcional) |
 | Aluno envia os próprios materiais (PDF, TXT, Markdown) | ❌ | ✅ "Meus materiais", com citação por página |
 | Busca pelo sentido, não só por palavras | ❌ | ✅ híbrida: BM25 + embeddings locais + Contextual Retrieval |
+| Relatório de desempenho e histórico | 📝 planejado | ✅ "Meu desempenho" |
+| Avaliação depois do "Aprendi" | ❌ (+10 de QI) | ✅ perguntas geradas; QI pelos acertos |
+| Memória do aluno e pré-requisitos | ❌ | ✅ grafo de conceitos; revisão do pré-requisito após erro |
 | Modelo do aluno (escolaridade, QI, estado) | ✅ | ✅ |
 | Busca na base interna | ✅ busca full-text do MySQL | ✅ palavras-chave com ranqueamento |
 | Busca em base externa | ✅ resultados do Google | ✅ API da Wikipedia |

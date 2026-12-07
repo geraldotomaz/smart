@@ -168,7 +168,7 @@ class TutorLLM:
         self.client = client or anthropic.Anthropic(timeout=settings.STI_LLM_TIMEOUT)
         self.dominio = dominio or Dominio()
 
-    def responder(self, estudante, pergunta, nivel, nao_entendeu=False):
+    def responder(self, estudante, pergunta, nivel, nao_entendeu=False, memoria="", explicacao_anterior=""):
         self.estudante = estudante
         # Materiais pequenos vão inteiros (contexto longo); grandes, por busca.
         paginas, ferramentas = [], FERRAMENTAS
@@ -178,7 +178,8 @@ class TutorLLM:
             else:
                 ferramentas = [FERRAMENTA_MATERIAIS, *FERRAMENTAS]
         mensagens = [{"role": "user",
-                      "content": self._mensagem_inicial(estudante, pergunta, nao_entendeu, paginas)}]
+                      "content": self._mensagem_inicial(estudante, pergunta, nao_entendeu, paginas,
+                                                        memoria, explicacao_anterior)}]
         buscas, objetos = [], {}
         uso = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0,
                "cache_creation_input_tokens": 0}
@@ -235,7 +236,7 @@ class TutorLLM:
             materiais_no_contexto=len(paginas),
         )
 
-    def _mensagem_inicial(self, estudante, pergunta, nao_entendeu, paginas=()):
+    def _mensagem_inicial(self, estudante, pergunta, nao_entendeu, paginas=(), memoria="", explicacao_anterior=""):
         # O nome do aluno não vai para a API: o tutor não precisa dele.
         perfil = (
             "Perfil do aluno: "
@@ -243,11 +244,19 @@ class TutorLLM:
             f"QI {estudante.qi} no sistema."
         )
         partes = [perfil]
+        if memoria:
+            # Fica na mensagem (não no sistema) para não invalidar o cache do prompt de sistema.
+            partes.append(f"Memória de estudos do aluno (dados do sistema): <memoria>{memoria}</memoria>\n"
+                          "Use para adaptar a explicação; se ele tem dificuldade com algo de que este "
+                          "assunto depende, retome esse ponto brevemente.")
         if nao_entendeu:
             partes.append(
                 "O aluno disse que não entendeu a explicação anterior sobre esta pergunta. "
                 "Explique de outro jeito, mais simples, com uma analogia do dia a dia."
             )
+            if explicacao_anterior:
+                partes.append("Explicação anterior, que ele não entendeu (não a repita):\n"
+                              f"<explicacao_anterior>\n{explicacao_anterior[:4000]}\n</explicacao_anterior>")
         partes.append(f"Pergunta do aluno:\n<pergunta>\n{pergunta}\n</pergunta>")
         texto = "\n\n".join(partes)
         if not paginas:
