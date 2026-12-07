@@ -17,8 +17,9 @@ suas próprias licenças (indicadas no cabeçalho de cada arquivo):
 | UglifyJS (via uglifyweb) | `tutorinteligente/static/assets/js/uglify.js` | BSD |
 
 Dependências Python instaladas pelo `requirements.txt` (não incluídas no repositório):
-Django (BSD-3-Clause), anthropic (MIT) e pypdf (BSD-3-Clause, leitura dos PDFs
-enviados em "Meus materiais"). Opcionais (`requirements-busca.txt`): fastembed
+Django (BSD-3-Clause), anthropic (MIT), pypdf (BSD-3-Clause, leitura dos PDFs
+enviados em "Meus materiais") e whitenoise (MIT, arquivos estáticos). No Docker
+(`requirements-producao.txt`): gunicorn (MIT). Opcionais (`requirements-busca.txt`): fastembed
 (Apache-2.0) e onnxruntime (MIT). O modelo de embeddings padrão,
 paraphrase-multilingual-MiniLM-L12-v2 (Apache-2.0), não faz parte do
 repositório: é baixado do Hugging Face no primeiro uso.
