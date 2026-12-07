@@ -39,8 +39,9 @@ class Command(BaseCommand):
                             help="Usa frases de contexto (gera com o Claude Haiku se ainda não existirem; custa).")
 
     def handle(self, *args, **opcoes):
-        arquivos = sorted([*(BASE / "busca").glob("*.md"), *(BASE / "busca").glob("*.txt"),
-                           *(BASE / "tutor" / "materiais").iterdir()])
+        arquivos = sorted(a for a in [*(BASE / "busca").glob("*.md"), *(BASE / "busca").glob("*.txt"),
+                                      *(BASE / "tutor" / "materiais").iterdir()]
+                          if not a.name.startswith("README"))
         trechos = []
         for arquivo in arquivos:
             for numero, pagina in enumerate(materiais._trechos_texto(arquivo.read_bytes()), start=1):

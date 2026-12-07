@@ -718,8 +718,12 @@ class TutorComMateriaisTest(TestCase):
 # Fase 3: busca híbrida (BM25 + embeddings locais) e Contextual Retrieval
 # ---------------------------------------------------------------------------
 import threading as _threading
+import unittest as _unittest
 
-import numpy as _np
+try:  # numpy vem com o fastembed, que é opcional (requirements-busca.txt)
+    import numpy as _np
+except ImportError:
+    _np = None
 
 from tutorinteligente import busca, contexto, embeddings
 from tutorinteligente.models import TrechoMaterial, normalizar
@@ -741,6 +745,7 @@ class EmbedderFalso:
             yield _np.array(vetor + [0.0 if any(vetor) else 1.0], dtype=_np.float32)  # "outros assuntos"
 
 
+@_unittest.skipIf(_np is None, "busca semântica não instalada (requirements-busca.txt)")
 @override_settings(STI_BUSCA_SEMANTICA=True, STI_EMBEDDINGS_MODELO="falso/modelo", STI_SIMILARIDADE_MINIMA=0.5)
 class BuscaHibridaTest(TestCase):
     def setUp(self):
