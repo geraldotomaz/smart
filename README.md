@@ -78,8 +78,24 @@ só na sua máquina (o git o ignora) e é lido pelo Django ao iniciar.
 - **Custo:** cada pergunta gera chamadas à API, cobradas na organização do Console.
 - **Privacidade:** a pergunta, a escolaridade e o QI do aluno, os textos
   encontrados nas buscas e o texto dos materiais que ele enviou são enviados à
-  API da Anthropic. O nome do aluno não é. Dos materiais, o sistema guarda só o
+  API da Anthropic. O nome do aluno não é. O texto de cada material enviado
+  também vai à API no momento do envio, para gerar o contexto de busca
+  (desligue com `STI_CONTEXTUALIZAR=0`). Dos materiais, o sistema guarda só o
   texto (nunca o arquivo), visível apenas para o dono, que pode apagá-lo.
+
+### Busca semântica nos materiais (opcional)
+
+```bash
+pip install -r requirements-busca.txt   # fastembed: embeddings locais, sem chave e sem custo
+python manage.py reindexar_materiais    # baixa o modelo (~240 MB) e indexa o que já existe
+```
+
+Sem isso, a busca nos materiais usa BM25 (palavras-chave com pesos). Com isso,
+ela também encontra trechos pelo sentido ("como o gelo vira água?" acha o
+trecho sobre fusão). `STI_EMBEDDINGS_MODELO` troca o modelo, por exemplo
+`intfloat/multilingual-e5-large` (2,2 GB, mais preciso); depois rode
+`reindexar_materiais` de novo. O eval da busca é grátis:
+`python manage.py avaliar_busca`.
 - Se a API falhar, o tutor volta ao modo clássico e avisa na tela.
 
 Testes (nunca chamam a API):
@@ -103,6 +119,7 @@ um User-Agent com contato).
 | Cadastro e login | ✅ via Facebook | ✅ usuário e senha do Django |
 | Tutor que explica no nível do aluno e cita fontes | ❌ | ✅ com o Claude (opcional) |
 | Aluno envia os próprios materiais (PDF, TXT, Markdown) | ❌ | ✅ "Meus materiais", com citação por página |
+| Busca pelo sentido, não só por palavras | ❌ | ✅ híbrida: BM25 + embeddings locais + Contextual Retrieval |
 | Modelo do aluno (escolaridade, QI, estado) | ✅ | ✅ |
 | Busca na base interna | ✅ busca full-text do MySQL | ✅ palavras-chave com ranqueamento |
 | Busca em base externa | ✅ resultados do Google | ✅ API da Wikipedia |

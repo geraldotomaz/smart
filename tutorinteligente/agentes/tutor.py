@@ -79,7 +79,7 @@ class Tutor:
         estudante = self.aluno.acao("informar_dados_estudante", usuario)
         if not excluir:
             self.trechos = [
-                {"rotulo": p.rotulo, "texto": materiais.trecho_em_volta(p, pergunta)}
-                for p in materiais.buscar(estudante, pergunta, limite=3)
+                {"rotulo": t.rotulo, "texto": t.texto}
+                for t in materiais.buscar(estudante, pergunta, limite=3)
             ]
         return self.dominio.acao("enviar_objeto_ensino", pergunta, nivel, excluir=excluir)

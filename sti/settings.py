@@ -137,3 +137,21 @@ STI_MATERIAL_MAX_CARACTERES = 400_000
 # Até este total de caracteres, os materiais vão inteiros para o modelo (contexto
 # longo); acima, o tutor busca as páginas relevantes com uma ferramenta.
 STI_MATERIAIS_CONTEXTO = 60_000
+
+# Fase 3: busca híbrida nos materiais (BM25 + embeddings locais + contexto).
+TESTANDO = "test" in sys.argv
+# Embeddings rodam no computador (fastembed, opcional: requirements-busca.txt).
+# Sem fastembed, ou com STI_BUSCA_SEMANTICA=0, a busca usa só o BM25.
+STI_BUSCA_SEMANTICA = not TESTANDO and os.environ.get("STI_BUSCA_SEMANTICA") != "0"
+STI_EMBEDDINGS_MODELO = os.environ.get(
+    "STI_EMBEDDINGS_MODELO", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+)
+STI_EMBEDDINGS_CACHE = BASE_DIR / ".cache" / "fastembed"
+STI_SIMILARIDADE_MINIMA = 0.35  # abaixo disso, o trecho não entra pela busca semântica
+# Contextual Retrieval: no envio, o Claude Haiku escreve uma frase que situa cada
+# trecho no documento. Só com a IA ativa; STI_CONTEXTUALIZAR=0 desliga.
+STI_CONTEXTUALIZAR = STI_LLM_ATIVO and not TESTANDO and os.environ.get("STI_CONTEXTUALIZAR") != "0"
+STI_CONTEXTO_MODELO = "claude-haiku-5-5"
+STI_CONTEXTO_JANELA = 120_000  # caracteres de documento por chamada (fica abaixo de 100 mil tokens)
+STI_CONTEXTO_MAX_TRECHOS = 600
+STI_CONTEXTO_PARALELO = 6

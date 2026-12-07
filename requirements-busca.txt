@@ -1,0 +1,5 @@
+# Opcional: busca semântica local nos materiais (fase 3). Sem isto, a busca usa só BM25.
+# O modelo de embeddings (~240 MB) é baixado do Hugging Face no primeiro uso,
+# para .cache/fastembed/ (ou rode: python manage.py reindexar_materiais).
+-r requirements.txt
+fastembed>=0.7,<1

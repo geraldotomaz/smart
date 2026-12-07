@@ -18,7 +18,10 @@ suas próprias licenças (indicadas no cabeçalho de cada arquivo):
 
 Dependências Python instaladas pelo `requirements.txt` (não incluídas no repositório):
 Django (BSD-3-Clause), anthropic (MIT) e pypdf (BSD-3-Clause, leitura dos PDFs
-enviados em "Meus materiais").
+enviados em "Meus materiais"). Opcionais (`requirements-busca.txt`): fastembed
+(Apache-2.0) e onnxruntime (MIT). O modelo de embeddings padrão,
+paraphrase-multilingual-MiniLM-L12-v2 (Apache-2.0), não faz parte do
+repositório: é baixado do Hugging Face no primeiro uso.
 
 Alguns ícones em `tutorinteligente/static/img/` (por exemplo `facebook-button.png` e os ícones
 de cérebro, curtida e interrogação) foram obtidos na época e sua origem não foi

@@ -269,13 +269,17 @@ class TutorLLM:
                     "content": "Informe uma consulta com as palavras-chave do assunto."}
 
         if bloco.name == "buscar_meus_materiais":
-            encontradas = materiais.buscar(self.estudante, consulta)
-            buscas.append(Busca(bloco.name, consulta, len(encontradas)))
-            if not encontradas:
+            trechos = materiais.buscar(self.estudante, consulta)
+            buscas.append(Busca(bloco.name, consulta, len(trechos)))
+            if not trechos:
                 return {"type": "tool_result", "tool_use_id": bloco.id,
                         "content": f"Nada nos materiais do aluno sobre '{consulta}'."}
+            # Trechos da mesma página viram um só resultado, citado como a página.
+            por_pagina = {}
+            for trecho in trechos:
+                por_pagina.setdefault(trecho.pagina_id, (trecho.pagina, []))[1].append(trecho.texto)
             return {"type": "tool_result", "tool_use_id": bloco.id,
-                    "content": [self._search_result_pagina(p) for p in encontradas]}
+                    "content": [self._search_result_pagina(p, textos) for p, textos in por_pagina.values()]}
         if bloco.name == "buscar_base_conhecimento":
             encontrados = self.dominio.buscar_na_base(consulta, nivel)
         elif bloco.name == "buscar_wikipedia":
@@ -312,12 +316,12 @@ class TutorLLM:
         }
 
     @staticmethod
-    def _search_result_pagina(pagina):
+    def _search_result_pagina(pagina, textos=None):
         return {
             "type": "search_result",
             "source": pagina.fonte,
             "title": pagina.rotulo,
-            "content": [{"type": "text", "text": pagina.texto}],
+            "content": [{"type": "text", "text": t} for t in (textos or [pagina.texto])],
             "citations": {"enabled": True},
         }
 

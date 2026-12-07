@@ -23,3 +23,6 @@ tutorinteligente/agentes/gsearch.py
 .claude/hillclimb/**/report.html
 .claude/hillclimb/**/state.json
 .claude/hillclimb/**/trajectory/
+
+# Modelos de embeddings baixados pelo fastembed
+.cache/

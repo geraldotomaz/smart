@@ -33,10 +33,19 @@ passa a ser um agente com LLM. Os testes automáticos nunca chamam a API.
   sem IA, os trechos encontrados aparecem antes da base e da Wikipedia. PDF
   digitalizado (só imagem) é recusado: OCR fica para depois.
 
-## Fase 3: Contextual Retrieval
+## Fase 3: Contextual Retrieval ✅ (materiais do aluno)
 - Para acervos grandes: textos quebrados em trechos, cada trecho com uma frase
   de contexto, busca híbrida (embeddings + BM25) e reordenação.
 - Vale para a base geral e para os materiais do aluno.
+- Feito nos materiais do aluno: trechos de ~600 caracteres; BM25 em Python;
+  embeddings locais com fastembed (opcional, sem chave); fusão por RRF; frase
+  de contexto pelo Claude Haiku no envio (com cache do documento, em janelas
+  de páginas vizinhas nos documentos grandes). A reordenação final fica com o
+  próprio tutor, que lê os melhores trechos. Eval de busca grátis
+  (`avaliar_busca`).
+- Falta: aplicar à base geral (Objeto_Ensino); reordenador local
+  (bge-reranker-v2-m3) se os evals mostrarem necessidade; contextualizar em
+  segundo plano (hoje o envio espera o Haiku terminar).
 
 ## Fase 4: Modelo do aluno: avaliação, memória e grafo de pré-requisitos
 - Depois de "Aprendi", perguntas geradas sobre o conteúdo (saída estruturada).

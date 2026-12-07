@@ -11,9 +11,8 @@ from pathlib import PurePath
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
-
-from tutorinteligente.models import Material, PaginaMaterial, normalizar
+from tutorinteligente import busca
+from tutorinteligente.models import Material, PaginaMaterial, TrechoMaterial
 
 logger = logging.getLogger(__name__)
 
@@ -54,8 +53,29 @@ def salvar_material(estudante, arquivo):
     with transaction.atomic():
         material = Material.objects.create(estudante=estudante, nome_arquivo=nome, tipo=tipo, caracteres=total)
         for numero, texto in enumerate(paginas, start=1):
-            PaginaMaterial.objects.create(material=material, numero=numero, texto=texto)
+            pagina = PaginaMaterial.objects.create(material=material, numero=numero, texto=texto)
+            for ordem, trecho in enumerate(busca.dividir_em_trechos(texto), start=1):
+                TrechoMaterial.objects.create(pagina=pagina, ordem=ordem, texto=trecho)
+    indexar(material)
     return material
+
+
+def indexar(material, contextualizar=None, client=None):
+    """Contexto (Haiku, se a IA estiver ativa) e embeddings locais. Melhor esforço:
+    o material já está salvo e buscável pelo BM25 mesmo se isto falhar."""
+    from tutorinteligente import contexto, embeddings
+
+    uso = None
+    if settings.STI_CONTEXTUALIZAR if contextualizar is None else contextualizar:
+        try:
+            uso = contexto.contextualizar(material, client=client)
+        except Exception as erro:
+            logger.warning("Falha ao contextualizar o material %s: %r", material.id, erro)
+    try:
+        embeddings.indexar(list(TrechoMaterial.objects.filter(pagina__material=material)))
+    except Exception as erro:
+        logger.warning("Falha ao calcular embeddings do material %s: %r", material.id, erro)
+    return uso
 
 
 def _paginas_pdf(dados):
@@ -124,34 +144,11 @@ def total_caracteres(estudante):
     return sum(estudante.materiais.values_list("caracteres", flat=True))
 
 
-def buscar(estudante, consulta, limite=MAX_RESULTADOS):
-    """Páginas dos materiais do aluno que mais contêm as palavras da consulta."""
-    from tutorinteligente.agentes.dominio import palavras_chave
-
-    termos = [normalizar(t) for t in palavras_chave(consulta)]
-    if not termos:
-        return []
-    filtro = Q()
-    for termo in termos:
-        filtro |= Q(texto_normalizado__icontains=termo)
-    candidatas = paginas_do_aluno(estudante).filter(filtro)
-
-    def relevancia(pagina):
-        presentes = sum(t in pagina.texto_normalizado for t in termos)
-        ocorrencias = sum(pagina.texto_normalizado.count(t) for t in termos)
-        return presentes, ocorrencias
-
-    minimo = max(1, (len(termos) + 1) // 2)
-    ranqueadas = sorted((p for p in candidatas if relevancia(p)[0] >= minimo), key=relevancia, reverse=True)
-    return ranqueadas[:limite]
+def trechos_do_aluno(estudante):
+    return TrechoMaterial.objects.filter(pagina__material__estudante=estudante).select_related("pagina__material")
 
 
-def trecho_em_volta(pagina, consulta, tamanho=600):
-    """Pedaço da página em volta da primeira palavra encontrada (para o modo clássico)."""
-    from tutorinteligente.agentes.dominio import palavras_chave
-
-    posicoes = [pagina.texto_normalizado.find(normalizar(t)) for t in palavras_chave(consulta)]
-    posicoes = [p for p in posicoes if p >= 0]
-    inicio = max(0, min(posicoes) - tamanho // 3) if posicoes else 0
-    trecho = pagina.texto[inicio:inicio + tamanho]
-    return ("…" if inicio else "") + trecho + ("…" if inicio + tamanho < len(pagina.texto) else "")
+def buscar(estudante, consulta, limite=MAX_RESULTADOS, metodo="hibrida"):
+    """Trechos dos materiais do aluno mais relevantes para a consulta (busca híbrida)."""
+    trechos = list(trechos_do_aluno(estudante))
+    return [trechos[i] for i in busca.ranquear(trechos, consulta, limite, metodo)]

@@ -143,3 +143,40 @@ class PaginaMaterial(models.Model):
         # Busca sem acento: "fotossintese" encontra "fotossíntese".
         self.texto_normalizado = normalizar(self.texto)
         super().save(*args, **kwargs)
+
+
+class TrechoMaterial(models.Model):
+    """Pedaço de uma página (cerca de 1000 caracteres): a unidade da busca.
+
+    `contexto` é a frase que situa o trecho no documento (Contextual Retrieval);
+    `tokens` guarda as palavras de contexto + texto já normalizadas, para o BM25.
+    """
+
+    pagina = models.ForeignKey(PaginaMaterial, on_delete=models.CASCADE, related_name="trechos")
+    ordem = models.PositiveIntegerField()
+    texto = models.TextField()
+    contexto = models.TextField(blank=True)
+    tokens = models.TextField(blank=True, editable=False)
+    embedding = models.BinaryField(null=True, editable=False)
+    modelo_embedding = models.CharField(max_length=200, blank=True, editable=False)
+
+    class Meta:
+        db_table = "sti_material_trecho"
+        ordering = ["pagina", "ordem"]
+
+    def __str__(self):
+        return f"{self.pagina.rotulo} #{self.ordem}"
+
+    @property
+    def rotulo(self):
+        return self.pagina.rotulo
+
+    @property
+    def texto_indexado(self):
+        return f"{self.contexto}\n\n{self.texto}" if self.contexto else self.texto
+
+    def save(self, *args, **kwargs):
+        from tutorinteligente.busca import tokenizar
+
+        self.tokens = " ".join(tokenizar(self.texto_indexado))
+        super().save(*args, **kwargs)

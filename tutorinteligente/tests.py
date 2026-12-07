@@ -712,3 +712,172 @@ class TutorComMateriaisTest(TestCase):
             resposta = self.client.post(reverse("ambiente"), {"pergunta": "mitocôndria"})
         self.assertContains(resposta, "resumo.txt, trecho 1 <small class=\"muted\">(seu material)</small>", html=True)
         self.assertContains(resposta, "O tutor leu seus materiais (1 página ou trecho)")
+
+
+# ---------------------------------------------------------------------------
+# Fase 3: busca híbrida (BM25 + embeddings locais) e Contextual Retrieval
+# ---------------------------------------------------------------------------
+import threading as _threading
+
+import numpy as _np
+
+from tutorinteligente import busca, contexto, embeddings
+from tutorinteligente.models import TrechoMaterial, normalizar
+
+# Embeddings de mentira: cada "conceito" é uma dimensão; sinônimos caem na mesma.
+CONCEITOS = [("gelo", "derret", "fusao", "solido"), ("energia", "atp", "mitocondria"),
+             ("chuva", "enchente", "asfalto", "alaga")]
+
+
+class EmbedderFalso:
+    def __init__(self):
+        self.textos = []
+
+    def embed(self, textos):
+        for texto in textos:
+            self.textos.append(texto)
+            texto = normalizar(texto)
+            vetor = [float(sum(p in texto for p in grupo)) for grupo in CONCEITOS]
+            yield _np.array(vetor + [0.0 if any(vetor) else 1.0], dtype=_np.float32)  # "outros assuntos"
+
+
+@override_settings(STI_BUSCA_SEMANTICA=True, STI_EMBEDDINGS_MODELO="falso/modelo", STI_SIMILARIDADE_MINIMA=0.5)
+class BuscaHibridaTest(TestCase):
+    def setUp(self):
+        self.embedder = EmbedderFalso()
+        self.patch = mock.patch.object(embeddings, "_modelo", return_value=self.embedder)
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+        usuario = User.objects.create_user("ana", password="senha-forte-123")
+        self.estudante = Aluno().acao("informar_dados_estudante", usuario)
+        materiais.salvar_material(self.estudante, _arquivo("ciencias.txt",
+            "A passagem do sólido para o líquido se chama fusão.\n\n"
+            "A mitocôndria produz ATP pela respiração celular.\n\n"
+            "Em cidades com muito asfalto, a infiltração diminui."))
+
+    def test_trechos_sao_indexados_no_envio(self):
+        trechos = TrechoMaterial.objects.all()
+        self.assertEqual(trechos.count(), 1)  # textos curtos cabem num trecho só
+        self.assertTrue(all(t.embedding and t.modelo_embedding == "falso/modelo" for t in trechos))
+
+    def test_busca_semantica_acha_sem_palavras_em_comum(self):
+        materiais.salvar_material(self.estudante, _arquivo("outro.txt", "Texto sobre geografia política."))
+        # "derreter" não está no texto, mas o conceito (gelo/fusão) está.
+        self.assertEqual(materiais.buscar(self.estudante, "como o gelo derrete?", metodo="bm25"), [])
+        achados = materiais.buscar(self.estudante, "como o gelo derrete?", metodo="semantica")
+        self.assertEqual([t.rotulo for t in achados], ["ciencias.txt, trecho 1"])
+        self.assertEqual(materiais.buscar(self.estudante, "como o gelo derrete?")[0].rotulo, "ciencias.txt, trecho 1")
+
+    def test_vetores_de_outro_modelo_sao_ignorados(self):
+        with override_settings(STI_EMBEDDINGS_MODELO="outro/modelo"):
+            self.assertEqual(materiais.buscar(self.estudante, "gelo derrete", metodo="semantica"), [])
+
+    def test_sem_fastembed_a_busca_segue_com_bm25(self):
+        self.patch.stop()
+        embeddings._indisponivel.discard("nao/existe")
+        with override_settings(STI_EMBEDDINGS_MODELO="nao/existe"), \
+                mock.patch.dict("sys.modules", {"fastembed": None}):
+            self.assertFalse(embeddings.disponivel())
+            self.assertEqual(materiais.buscar(self.estudante, "mitocôndria")[0].rotulo, "ciencias.txt, trecho 1")
+        self.patch.start()
+
+    def test_modelos_e5_recebem_prefixos(self):
+        with override_settings(STI_EMBEDDINGS_MODELO="intfloat/multilingual-e5-large"):
+            embeddings.vetorizar_passagens(["texto"])
+            embeddings.ranking([], "pergunta")
+        self.assertIn("passage: texto", self.embedder.textos)
+        self.assertNotIn("query: pergunta", self.embedder.textos)  # sem vetores válidos, nem consulta
+
+    def test_reindexar_recalcula_vetores_de_modelo_antigo(self):
+        TrechoMaterial.objects.update(modelo_embedding="antigo")
+        call_command("reindexar_materiais", stdout=StringIO())
+        self.assertFalse(TrechoMaterial.objects.exclude(modelo_embedding="falso/modelo").exists())
+
+
+class BM25Test(TestCase):
+    def test_tokens_sem_acento_stopwords_e_com_raiz(self):
+        self.assertEqual(busca.tokenizar("A infiltração da água"), ["infilt", "agua"])
+
+    def test_bm25_valoriza_termo_raro(self):
+        docs = [["agua", "chuva"], ["agua", "rio"], ["agua", "mar"]]
+        notas = busca.bm25(["agua", "chuva"], docs)
+        self.assertEqual(max(range(3), key=notas.__getitem__), 0)
+        self.assertEqual(busca.bm25(["fogo"], docs), [0.0, 0.0, 0.0])
+
+    def test_rrf_premia_quem_aparece_nas_duas_listas(self):
+        self.assertEqual(busca.fundir([1, 2, 3], [3, 1, 4])[:2], [1, 3])
+
+    def test_divide_texto_longo_em_trechos(self):
+        texto = "\n\n".join(f"Parágrafo {i} " + "palavra " * 40 for i in range(6))
+        trechos = busca.dividir_em_trechos(texto)
+        self.assertGreater(len(trechos), 1)
+        self.assertTrue(all(len(t) <= busca.TAMANHO_TRECHO * 1.5 for t in trechos))
+        self.assertEqual(" ".join(" ".join(trechos).split()), " ".join(texto.split()))
+
+
+class HaikuFalso:
+    """Devolve contexto por chamada; registra a ordem para checar o aquecimento do cache."""
+
+    def __init__(self, falhar_em=None, recusar_em=None):
+        self.chamadas, self.trava = [], _threading.Lock()
+        self.falhar_em, self.recusar_em = falhar_em, recusar_em
+        self.messages = NS(create=self._create)
+
+    def _create(self, **pedido):
+        trecho = pedido["messages"][0]["content"][1]["text"]
+        with self.trava:
+            self.chamadas.append(pedido)
+        if self.falhar_em and self.falhar_em in trecho:
+            raise anthropic.APIConnectionError(request=mock.Mock())
+        if self.recusar_em and self.recusar_em in trecho:
+            return _resposta("refusal", model="claude-haiku-5-5")
+        return _resposta("end_turn", _texto("Capítulo de Química, estados físicos."), model="claude-haiku-5-5")
+
+
+class ContextoTest(TestCase):
+    def setUp(self):
+        usuario = User.objects.create_user("ana", password="senha-forte-123")
+        self.estudante = Aluno().acao("informar_dados_estudante", usuario)
+        texto = "\n\n".join(f"Parágrafo {i}: " + "fusão vaporização " * 25 for i in range(4))
+        self.material = materiais.salvar_material(self.estudante, _arquivo("quimica.txt", texto))
+
+    def test_gera_contexto_com_cache_e_sem_thinking(self):
+        haiku = HaikuFalso()
+        uso = materiais.indexar(self.material, contextualizar=True, client=haiku)
+        trechos = list(TrechoMaterial.objects.all())
+        self.assertGreater(len(trechos), 1)
+        self.assertTrue(all(t.contexto == "Capítulo de Química, estados físicos." for t in trechos))
+        self.assertIn("quimic", trechos[0].tokens)  # o contexto entra no índice BM25
+        pedido = haiku.chamadas[0]
+        self.assertEqual(pedido["model"], "claude-haiku-5-5")
+        self.assertEqual(pedido["thinking"], {"type": "disabled"})
+        self.assertNotIn("betas", pedido)
+        self.assertEqual(pedido["messages"][0]["content"][0]["cache_control"], {"type": "ephemeral"})
+        self.assertEqual((uso["chamadas"], uso["falhas"]), (len(trechos), 0))
+
+    def test_falha_ou_recusa_nao_impedem_o_material(self):
+        primeiro = TrechoMaterial.objects.first().texto[:20]
+        haiku = HaikuFalso(falhar_em=primeiro)
+        uso = materiais.indexar(self.material, contextualizar=True, client=haiku)
+        self.assertEqual(uso["falhas"], 1)
+        self.assertEqual(TrechoMaterial.objects.filter(contexto="").count(), 1)
+        self.assertTrue(materiais.buscar(self.estudante, "vaporização"))
+
+    def test_material_grande_vai_em_janelas(self):
+        paginas = [NS(texto="a" * 70, rotulo=f"p{i}") for i in range(5)]
+        self.assertEqual([len(j) for j in contexto.janelas(paginas, 150)], [2, 2, 1])
+
+    @override_settings(STI_CONTEXTO_MAX_TRECHOS=1)
+    def test_trechos_demais_pula_o_contexto(self):
+        haiku = HaikuFalso()
+        materiais.indexar(self.material, contextualizar=True, client=haiku)
+        self.assertEqual(haiku.chamadas, [])
+
+    def test_tool_agrupa_trechos_da_mesma_pagina(self):
+        claude = ClaudeFalso(_resposta("tool_use", _usa_ferramenta("buscar_meus_materiais", "fusão")),
+                             _resposta("end_turn", _texto("ok")))
+        with override_settings(STI_MATERIAIS_CONTEXTO=10):
+            TutorLLM(client=claude).responder(self.estudante, "fusão", nivel=1)
+        resultados = claude.pedidos[1]["messages"][-1]["content"][0]["content"]
+        self.assertEqual(len(resultados), 1)  # uma página, citada uma vez
+        self.assertGreater(len(resultados[0]["content"]), 1)  # com vários trechos
