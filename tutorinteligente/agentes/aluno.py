@@ -22,6 +22,9 @@ class Aluno:
         if percepcao == "registrar_nao_aprendizado":
             return self.registrar_feedback(usuario, aprendeu=False, **dados)
 
+        if percepcao == "registrar_avaliacao":
+            return self.registrar_avaliacao(usuario, **dados)
+
         if percepcao == "registrar_interacao":
             return Interacao.objects.create(estudante=self.procurar_dados_estudante(usuario), **dados)
 
@@ -39,6 +42,16 @@ class Aluno:
                 qi=0,
                 estado=estado,
             )
+        return estudante
+
+    def registrar_avaliacao(self, usuario, interacao, acertos, questoes, qi):
+        """QI pelos acertos e memória do conceito pela nota."""
+        from tutorinteligente import conceitos
+
+        estudante = self.procurar_dados_estudante(usuario)
+        estudante.qi += qi
+        estudante.save(update_fields=["qi"])
+        conceitos.atualizar(estudante, interacao.conceito, acertos=acertos, questoes=questoes)
         return estudante
 
     def registrar_feedback(self, usuario, aprendeu, interacao=None, qi=QI_POR_APRENDIZADO):

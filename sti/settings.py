@@ -155,3 +155,8 @@ STI_CONTEXTO_MODELO = "claude-haiku-5-5"
 STI_CONTEXTO_JANELA = 120_000  # caracteres de documento por chamada (fica abaixo de 100 mil tokens)
 STI_CONTEXTO_MAX_TRECHOS = 600
 STI_CONTEXTO_PARALELO = 6
+
+# Fase 4: avaliação depois do "Aprendi" (perguntas de múltipla escolha).
+STI_QUIZ_MODELO = os.environ.get("STI_QUIZ_MODELO", "claude-sonnet-5-5")
+STI_QUIZ_PERGUNTAS = 3
+STI_QI_POR_ACERTO = 5

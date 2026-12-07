@@ -32,7 +32,7 @@ class Tutor:
         self.trechos = []  # modo clássico: páginas dos materiais do aluno
         self.interacao = None  # registro desta pergunta no histórico do aluno
 
-    def acao(self, percepcao, usuario, pergunta=None, objetos_vistos=(), interacao=None):
+    def acao(self, percepcao, usuario, pergunta=None, objetos_vistos=(), interacao=None, qi=None):
         if percepcao == "estudante_entrou":
             return self.aluno.acao("informar_dados_estudante", usuario)
 
@@ -40,7 +40,8 @@ class Tutor:
             return self.responder_pergunta_estudante(pergunta, usuario)
 
         if percepcao == "estudante_aprendeu":
-            return self.aluno.acao("registrar_aprendizado", usuario, interacao=interacao)
+            extra = {} if qi is None else {"qi": qi}
+            return self.aluno.acao("registrar_aprendizado", usuario, interacao=interacao, **extra)
 
         if percepcao == "estudante_nao_aprendeu":
             # Apresenta outro conteúdo, mais simples, no lugar do que o aluno não entendeu.

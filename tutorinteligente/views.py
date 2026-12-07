@@ -1,15 +1,22 @@
+import logging
+
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
-from django.conf import settings
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from tutorinteligente import conceitos, quiz
 from tutorinteligente.agentes.aluno import QI_POR_APRENDIZADO
 from tutorinteligente.agentes.tutor import Tutor
 from tutorinteligente.forms import CadastroForm
 from tutorinteligente.materiais import MaterialInvalido, salvar_material
-from tutorinteligente.models import Interacao, Material
+from tutorinteligente.models import Avaliacao, Interacao, Material
+
+logger = logging.getLogger(__name__)
 
 
 # Ambiente (Agente Interface): o aluno faz perguntas e recebe objetos de ensino.
@@ -45,9 +52,52 @@ def _avisar_falha_ia(request, tutor):
 @login_required
 @require_POST
 def aprendi(request):
-    Tutor().acao("estudante_aprendeu", request.user, interacao=_interacao_do_aluno(request))
+    interacao = _interacao_do_aluno(request)
+    # Com IA: o QI vem dos acertos na avaliação. Sem IA (ou se ela falhar): +10, como em 2013.
+    if interacao is not None and interacao.com_ia and settings.STI_LLM_ATIVO:
+        avaliacao = Avaliacao.objects.filter(interacao=interacao).first()
+        if avaliacao is None:
+            try:
+                avaliacao = Avaliacao.objects.create(interacao=interacao, perguntas=quiz.gerar(interacao))
+            except quiz.QuizIndisponivel as erro:
+                logger.warning("Avaliação indisponível: %s", erro)
+        if avaliacao is not None:
+            if interacao.resultado != Interacao.APRENDI:
+                Tutor().acao("estudante_aprendeu", request.user, interacao=interacao, qi=0)
+            return redirect("avaliacao", avaliacao_id=avaliacao.id)
+    Tutor().acao("estudante_aprendeu", request.user, interacao=interacao)
     messages.success(request, f"Muito bem! Você ganhou {QI_POR_APRENDIZADO} pontos de QI.")
     return redirect("ambiente")
+
+
+@login_required
+def avaliacao(request, avaliacao_id):
+    avaliacao = get_object_or_404(Avaliacao, id=avaliacao_id, interacao__estudante__usuario=request.user)
+    if request.method == "POST" and avaliacao.respondida_em is None:
+        escolhas = []
+        for i in range(len(avaliacao.perguntas)):
+            valor = request.POST.get(f"q{i}", "")
+            escolhas.append(int(valor) if valor.isdigit() else None)
+        acertos, _ = quiz.corrigir(avaliacao.perguntas, escolhas)
+        qi = acertos * settings.STI_QI_POR_ACERTO
+        with transaction.atomic():
+            # Só a primeira resposta conta (evita QI em dobro com duplo clique ou "voltar").
+            respondeu = Avaliacao.objects.filter(id=avaliacao.id, respondida_em__isnull=True).update(
+                respostas=escolhas, acertos=acertos, qi_ganho=qi, respondida_em=timezone.now())
+            if respondeu:
+                Tutor().aluno.acao("registrar_avaliacao", request.user, interacao=avaliacao.interacao,
+                                   acertos=acertos, questoes=len(avaliacao.perguntas), qi=qi)
+        return redirect("avaliacao", avaliacao_id=avaliacao.id)
+
+    contexto = {"avaliacao": avaliacao, "interacao": avaliacao.interacao,
+                "dados_estudante": Tutor().acao("estudante_entrou", request.user)}
+    if avaliacao.respondida_em:
+        _, contexto["detalhes"] = quiz.corrigir(avaliacao.perguntas, avaliacao.respostas)
+        if avaliacao.acertos * 2 < len(avaliacao.perguntas):
+            # Errou a maioria: volta ao pré-requisito que o aluno ainda não domina.
+            contexto["rever"] = conceitos.prerequisitos_para_rever(
+                contexto["dados_estudante"], avaliacao.interacao.conceito)
+    return render(request, "avaliacao.html", contexto)
 
 
 def _interacao_do_aluno(request):

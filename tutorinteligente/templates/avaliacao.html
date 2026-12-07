@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block conteudo %}
+<div class="container">
+  <h2>Verifique o que você aprendeu</h2>
+  <p class="muted">Sobre: "{{ interacao.pergunta }}"{% if interacao.conceito %} ({{ interacao.conceito }}){% endif %}</p>
+
+  {% if not avaliacao.respondida_em %}
+    <p>Responda às perguntas abaixo. Cada acerto vale {{ qi_por_acerto|default:5 }} pontos de QI.</p>
+    <form action="{% url 'avaliacao' avaliacao.id %}" method="post">
+      {% csrf_token %}
+      {% for pergunta in avaliacao.perguntas %}
+        {% with q=forloop.counter0 %}
+        <div class="well">
+          <p><b>{{ forloop.counter }}. {{ pergunta.enunciado }}</b></p>
+          {% for alternativa in pergunta.alternativas %}
+            <label class="radio"><input type="radio" name="q{{ q }}" value="{{ forloop.counter0 }}" required> {{ alternativa }}</label>
+          {% endfor %}
+        </div>
+        {% endwith %}
+      {% endfor %}
+      <button type="submit" class="btn btn-inverse">Enviar respostas</button>
+    </form>
+  {% else %}
+    <div class="alert {% if avaliacao.acertos == avaliacao.perguntas|length %}alert-success{% else %}alert-info{% endif %}">
+      Você acertou {{ avaliacao.acertos }} de {{ avaliacao.perguntas|length }} e ganhou {{ avaliacao.qi_ganho }} pontos de QI.
+    </div>
+    {% for d in detalhes %}
+      <div class="well">
+        <p><b>{{ forloop.counter }}. {{ d.enunciado }}</b></p>
+        {% for alternativa in d.alternativas %}
+          <p>{% if forloop.counter0 == d.correta %}✅{% elif forloop.counter0 == d.escolha %}❌{% else %}&nbsp;&nbsp;&nbsp;&nbsp;{% endif %} {{ alternativa }}</p>
+        {% endfor %}
+        {% if d.explicacao %}<p class="muted">{{ d.explicacao }}</p>{% endif %}
+      </div>
+    {% endfor %}
+    {% if rever %}
+      <div class="alert">
+        <p>Antes de seguir, vale revisar o que vem antes deste assunto:</p>
+        {% for requisito in rever %}
+          <form action="{% url 'ambiente' %}" method="post" style="display:inline">
+            {% csrf_token %}
+            <input type="hidden" name="pergunta" value="O que é {{ requisito }}?">
+            <button type="submit" class="btn">Estudar: {{ requisito }}</button>
+          </form>
+        {% endfor %}
+      </div>
+    {% endif %}
+    <a class="btn btn-inverse" href="{% url 'ambiente' %}">Fazer outra pergunta</a>
+  {% endif %}
+</div>
+{% endblock %}

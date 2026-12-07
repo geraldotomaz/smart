@@ -986,3 +986,113 @@ class GrafoTest(TestCase):
         self.assertEqual((conhecimento.nao_aprendi, conhecimento.situacao), (1, "dificuldade"))
         pagina = self.client.get(reverse("desempenho"))
         self.assertContains(pagina, "(reveja: limite)")
+
+
+import json as _json_quiz
+
+from tutorinteligente import quiz
+from tutorinteligente.models import Avaliacao
+
+
+def _quiz_json(n=3, correta=1):
+    return _json_quiz.dumps({"perguntas": [
+        {"enunciado": f"Pergunta {i}?", "alternativas": [f"A{i}", f"B{i}", f"C{i}", f"D{i}"],
+         "correta": correta, "explicacao": f"SEGREDO{i}: B é a certa."} for i in range(n)]})
+
+
+class QuizFalso:
+    def __init__(self, texto=None, stop="end_turn"):
+        self.texto, self.stop, self.pedidos = texto or _quiz_json(), stop, []
+        self.beta = NS(messages=NS(create=self._create))
+
+    def _create(self, **pedido):
+        self.pedidos.append(pedido)
+        return _resposta(self.stop, _texto(self.texto), model="claude-sonnet-5-5")
+
+
+@override_settings(STI_LLM_ATIVO=True)
+class QuizTest(TestCase):
+    def setUp(self):
+        self.usuario = User.objects.create_user("ana", password="x")
+        self.estudante = Aluno().acao("informar_dados_estudante", self.usuario)
+        self.limite, self.derivada = conceitos.obter_ou_criar("limite"), conceitos.obter_ou_criar("derivada")
+        conceitos.adicionar_prerequisito(self.derivada, self.limite)
+        self.interacao = Interacao.objects.create(
+            estudante=self.estudante, pergunta="o que é derivada", com_ia=True, conceito=self.derivada,
+            explicacao="Derivada é a taxa de variação instantânea.", fontes_texto="[Derivada] texto")
+        self.client.force_login(self.usuario)
+
+    def _aprendi(self, falso=None):
+        falso = falso or QuizFalso()
+        with mock.patch("tutorinteligente.quiz.anthropic.Anthropic", return_value=falso):
+            return self.client.post(reverse("aprendi"), {"interacao": self.interacao.id}), falso
+
+    def _gabarito(self):
+        return [p["correta"] for p in Avaliacao.objects.get().perguntas]
+
+    def test_aprendi_gera_avaliacao_sem_mostrar_o_gabarito(self):
+        resposta, falso = self._aprendi()
+        avaliacao = Avaliacao.objects.get()
+        self.assertRedirects(resposta, reverse("avaliacao", args=[avaliacao.id]))
+        self.assertEqual(falso.pedidos[0]["model"], "claude-sonnet-5-5")
+        self.assertIn("taxa de variação", falso.pedidos[0]["messages"][0]["content"])
+        pagina = self.client.get(reverse("avaliacao", args=[avaliacao.id]))
+        self.assertContains(pagina, "Pergunta 0?")
+        self.assertNotContains(pagina, "SEGREDO")
+        self.assertNotContains(pagina, "correta")
+        self.interacao.refresh_from_db()
+        self.assertEqual(self.interacao.resultado, Interacao.APRENDI)
+        self.assertEqual(Aluno().acao("informar_dados_estudante", self.usuario).qi, 0)  # QI só pelos acertos
+
+    def test_acertos_dao_qi_uma_vez_so(self):
+        self._aprendi()
+        avaliacao = Avaliacao.objects.get()
+        certas = {f"q{i}": c for i, c in enumerate(self._gabarito())}
+        self.client.post(reverse("avaliacao", args=[avaliacao.id]), certas)
+        self.client.post(reverse("avaliacao", args=[avaliacao.id]), certas)  # segundo envio
+        estudante = Aluno().acao("informar_dados_estudante", self.usuario)
+        self.assertEqual(estudante.qi, 15)
+        conhecimento = ConhecimentoAluno.objects.get(conceito=self.derivada)
+        self.assertEqual((conhecimento.acertos, conhecimento.questoes, conhecimento.situacao), (3, 3, "domina"))
+        pagina = self.client.get(reverse("avaliacao", args=[avaliacao.id]))
+        self.assertContains(pagina, "Você acertou 3 de 3")
+        self.assertContains(pagina, "SEGREDO0")
+
+    def test_errar_a_maioria_sugere_o_prerequisito(self):
+        self._aprendi()
+        avaliacao = Avaliacao.objects.get()
+        erradas = {f"q{i}": (c + 1) % 4 for i, c in enumerate(self._gabarito())}
+        pagina = self.client.post(reverse("avaliacao", args=[avaliacao.id]), erradas, follow=True)
+        self.assertContains(pagina, "Você acertou 0 de 3")
+        self.assertContains(pagina, "Estudar: limite")
+
+    def test_outro_aluno_nao_ve_nem_responde(self):
+        self._aprendi()
+        avaliacao = Avaliacao.objects.get()
+        self.client.force_login(User.objects.create_user("beto", password="x"))
+        self.assertEqual(self.client.get(reverse("avaliacao", args=[avaliacao.id])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("avaliacao", args=[avaliacao.id]), {"q0": 0}).status_code, 404)
+
+    def test_quiz_invalido_ou_recusado_volta_ao_mais_10(self):
+        for falso in (QuizFalso(_quiz_json(correta=7)), QuizFalso(stop="refusal"), QuizFalso("não é json")):
+            with self.subTest(falso.texto[:20]):
+                Interacao.objects.filter(id=self.interacao.id).update(resultado="")
+                antes = Aluno().acao("informar_dados_estudante", self.usuario).qi
+                resposta, _ = self._aprendi(falso)
+                self.assertRedirects(resposta, reverse("ambiente"))
+                self.assertEqual(Aluno().acao("informar_dados_estudante", self.usuario).qi, antes + 10)
+        self.assertFalse(Avaliacao.objects.exists())
+
+    def test_validar_embaralha_sem_perder_a_certa(self):
+        perguntas = quiz.validar(_json_quiz.loads(_quiz_json(correta=1)))
+        for i, p in enumerate(perguntas):
+            self.assertEqual(p["alternativas"][p["correta"]], f"B{i}")
+        with self.assertRaises(quiz.QuizIndisponivel):
+            quiz.validar({"perguntas": [{"enunciado": "x", "alternativas": ["a", "a", "b", "c"], "correta": 0}]})
+
+    @override_settings(STI_LLM_ATIVO=False)
+    def test_sem_ia_continua_mais_10(self):
+        resposta, falso = self._aprendi()
+        self.assertRedirects(resposta, reverse("ambiente"))
+        self.assertEqual(falso.pedidos, [])
+        self.assertEqual(Aluno().acao("informar_dados_estudante", self.usuario).qi, 10)
