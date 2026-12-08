@@ -187,7 +187,9 @@ def aprendi(request):
             try:
                 perguntas = quiz.gerar(interacao)
                 with transaction.atomic():
-                    avaliacao = Avaliacao.objects.create(interacao=interacao, perguntas=perguntas)
+                    avaliacao = Avaliacao.objects.create(
+                        interacao=interacao, perguntas=perguntas, gerada_de=quiz.origem(interacao)
+                    )
             except quiz.QuizIndisponivel as erro:
                 logger.warning("Avaliação indisponível: %s", erro)
             except IntegrityError:  # duplo clique: a outra requisição criou primeiro

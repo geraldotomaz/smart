@@ -1760,3 +1760,45 @@ class RelatorioABTest(TestCase):
         texto = saida.getvalue()
         self.assertIn("Participantes: 4 alunos", texto)
         self.assertIn("PRINCIPAL ganho: claude: 1.000 (n=2) | local: 3.000 (n=2)", texto)
+
+
+@override_settings(**AB, STI_LLM_ATIVO=True)
+class QuizNoExperimentoTest(TestCase):
+    def setUp(self):
+        self.estudante = _aluno("ana")
+        self.interacao = Interacao.objects.create(
+            estudante=self.estudante,
+            pergunta="o que é derivada",
+            com_ia=True,
+            tutor="claude",
+            explicacao="TEXTO-DO-TUTOR: derivada é a taxa de variação.",
+            fontes_texto="[Derivada] taxa de variação instantânea",
+        )
+        self.client.force_login(self.estudante.usuario)
+
+    def _aprendi(self):
+        falso = QuizFalso()
+        with mock.patch("tutorinteligente.quiz.anthropic.Anthropic", return_value=falso):
+            self.client.post(reverse("aprendi"), {"interacao": self.interacao.id})
+        return falso
+
+    def test_participante_recebe_perguntas_das_fontes_sem_o_texto_do_tutor(self):
+        experimento.aceitar(self.estudante, False)
+        Interacao.objects.filter(pk=self.interacao.pk).update(estudante=self.estudante)
+        falso = self._aprendi()
+        pedido = falso.pedidos[0]["messages"][0]["content"]
+        self.assertNotIn("TEXTO-DO-TUTOR", pedido)
+        self.assertIn("taxa de variação instantânea", pedido)
+        self.assertEqual(Avaliacao.objects.get().gerada_de, "fontes")
+
+    def test_quem_nao_participa_segue_com_a_explicacao(self):
+        falso = self._aprendi()
+        self.assertIn("TEXTO-DO-TUTOR", falso.pedidos[0]["messages"][0]["content"])
+        self.assertEqual(Avaliacao.objects.get().gerada_de, "explicacao")
+
+    def test_participante_sem_fontes_volta_a_regra_classica(self):
+        experimento.aceitar(self.estudante, False)
+        Interacao.objects.filter(pk=self.interacao.pk).update(fontes_texto="")
+        falso = self._aprendi()
+        self.assertEqual(falso.pedidos, [])
+        self.assertFalse(Avaliacao.objects.exists())

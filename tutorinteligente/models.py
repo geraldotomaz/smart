@@ -319,6 +319,8 @@ class Avaliacao(models.Model):
 
     interacao = models.OneToOneField(Interacao, on_delete=models.CASCADE, related_name="avaliacao")
     perguntas = models.JSONField()
+    # "explicacao" (padrão) ou "fontes" (experimento A/B: independe do texto do tutor).
+    gerada_de = models.CharField(max_length=10, default="explicacao")
     respostas = models.JSONField(null=True, blank=True)
     acertos = models.PositiveIntegerField(default=0)
     qi_ganho = models.IntegerField(default=0)

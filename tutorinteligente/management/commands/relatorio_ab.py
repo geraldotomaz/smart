@@ -11,9 +11,10 @@
   depois do sorteio. Alunos podem apagar o histórico; isso reduz os dados.
 - Desfecho principal: o ganho entre o pré-teste e o pós-teste aplicados pelo
   professor (--prepos, CSV com colunas codigo,pre,pos). Os desfechos de dentro
-  do sistema são secundários: a avaliação é gerada a partir da explicação do
-  próprio tutor (cada grupo recebe perguntas diferentes) e só aparece depois de
-  um "Aprendi".
+  do sistema são secundários. A avaliação do participante é gerada da pergunta e
+  das fontes, não do texto do tutor (só entram as gerada_de="fontes"), mas as
+  fontes dependem das buscas que cada tutor fez, e ela só aparece depois de um
+  "Aprendi" (veja taxa_avaliacao_feita).
 - O intervalo é de 95%, aproximação normal com variâncias diferentes (Welch);
   com poucos alunos por grupo, ele é só indicativo.
 """
@@ -37,7 +38,10 @@ def por_aluno(estudante):
     avaliacoes = [
         i.avaliacao
         for i in interacoes
-        if hasattr(i, "avaliacao") and i.avaliacao.respondida_em and i.avaliacao.perguntas
+        if hasattr(i, "avaliacao")
+        and i.avaliacao.respondida_em
+        and i.avaliacao.perguntas
+        and i.avaliacao.gerada_de == "fontes"
     ]
     return {
         "codigo": estudante.pesquisa_codigo,
