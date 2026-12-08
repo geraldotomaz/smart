@@ -180,3 +180,10 @@ STI_QI_POR_ACERTO = 5
 # pré-requisitos (alimenta o grafo e a memória do aluno). STI_CLASSIFICAR=0 desliga.
 STI_CLASSIFICAR = STI_LLM_ATIVO and not TESTANDO and os.environ.get("STI_CLASSIFICAR") != "0"
 STI_CLASSIFICADOR_MODELO = "claude-haiku-5-5"
+
+# Experimento A/B entre tutores (tutorinteligente/experimento.py). Só quem
+# aceita o termo participa. STI_AB_RESPONSAVEL: quem conduz a pesquisa e o
+# contato (aparece no termo).
+STI_AB_ATIVO = os.environ.get("STI_AB_ATIVO") == "1"
+STI_AB_GRUPOS = [g.strip() for g in os.environ.get("STI_AB_GRUPOS", "claude,local").split(",") if g.strip()]
+STI_AB_RESPONSAVEL = os.environ.get("STI_AB_RESPONSAVEL", "")

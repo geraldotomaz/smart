@@ -1574,3 +1574,189 @@ class StreamingTest(TransactionTestCase):
         self.assertEqual(self.client.get(reverse("conversa_enviar")).status_code, 405)
         self.client.logout()
         self.assertEqual(self.client.post(reverse("conversa_enviar"), {"pergunta": "x"}).status_code, 302)
+
+
+# ---------------------------------------------------------------------------
+# Experimento A/B entre tutores.
+# ---------------------------------------------------------------------------
+
+from datetime import timedelta  # noqa: E402
+
+from django.core.exceptions import ImproperlyConfigured  # noqa: E402
+from django.utils import timezone  # noqa: E402
+
+from tutorinteligente import experimento  # noqa: E402
+from tutorinteligente.agentes.tutor import TutorIndisponivel  # noqa: E402
+from tutorinteligente.agentes.tutor_llm import RespostaTutor  # noqa: E402
+
+
+class TutorLocalFalso:
+    chamadas = []
+    falhar = False
+
+    def __init__(self, dominio=None):
+        pass
+
+    def responder(self, estudante, pergunta, nivel, **kwargs):
+        TutorLocalFalso.chamadas.append(kwargs)
+        if TutorLocalFalso.falhar:
+            raise TutorIndisponivel("servidor local fora do ar")
+        return RespostaTutor(
+            explicacao="Resposta do modelo local. O que você acha?", fontes=[], buscas=[], objetos=[], modelo="local-4b"
+        )
+
+
+TUTORES_COM_LOCAL = {**experimento.TUTORES, "local": "tutorinteligente.tests.TutorLocalFalso"}
+AB = {"STI_AB_ATIVO": True, "STI_AB_GRUPOS": ["claude", "local"], "STI_AB_RESPONSAVEL": "Prof. Teste (prof@escola.br)"}
+
+
+def _aluno(nome, escolaridade=Estudante.MEDIO):
+    estudante = Aluno().acao("informar_dados_estudante", User.objects.create_user(nome, password="x", first_name=nome))
+    estudante.escolaridade = escolaridade
+    estudante.save()
+    return estudante
+
+
+@override_settings(**AB)
+class ExperimentoSorteioTest(TestCase):
+    def test_grupos_equilibrados_por_escolaridade_e_estaveis(self):
+        medio = [experimento.aceitar(_aluno(f"m{i}"), False) for i in range(8)]
+        superior = [experimento.aceitar(_aluno(f"s{i}", Estudante.SUPERIOR), False) for i in range(4)]
+        for lista in (medio, superior):
+            grupos = [e.grupo_experimento for e in lista]
+            self.assertEqual(grupos.count("claude"), grupos.count("local"))
+        primeiro = medio[0]
+        grupo, codigo = primeiro.grupo_experimento, primeiro.pesquisa_codigo
+        experimento.recusar(primeiro)
+        primeiro = experimento.aceitar(primeiro, True)
+        self.assertEqual(primeiro.grupo_experimento, grupo)  # nunca é ressorteado
+        self.assertEqual(primeiro.pesquisa_codigo, codigo)
+        self.assertEqual(len({e.pesquisa_codigo for e in medio + superior}), 12)
+
+    def test_so_participa_quem_aceitou(self):
+        estudante = _aluno("ana")
+        self.assertIsNone(experimento.grupo_do(estudante))
+        estudante = experimento.aceitar(estudante, False)
+        self.assertIn(experimento.grupo_do(estudante), ("claude", "local"))
+        experimento.recusar(estudante)
+        self.assertIsNone(experimento.grupo_do(estudante))
+
+    @override_settings(STI_AB_ATIVO=False)
+    def test_desligado_ninguem_participa(self):
+        estudante = experimento.aceitar(_aluno("ana"), False)
+        self.assertIsNone(experimento.grupo_do(estudante))
+
+
+class ExperimentoConfiguracaoTest(TestCase):
+    @override_settings(**AB, STI_LLM_ATIVO=True)
+    def test_grupo_sem_tutor_implementado_nao_sobe(self):
+        with self.assertRaisesMessage(ImproperlyConfigured, "local"):
+            experimento.validar()
+
+    @override_settings(**AB, STI_LLM_ATIVO=True)
+    def test_configuracao_completa_sobe(self):
+        with mock.patch.dict(experimento.TUTORES, TUTORES_COM_LOCAL):
+            experimento.validar()
+
+    @override_settings(**AB, STI_LLM_ATIVO=False)
+    def test_exige_tutor_com_ia(self):
+        with self.assertRaises(ImproperlyConfigured):
+            experimento.validar()
+
+    @override_settings(**{**AB, "STI_AB_RESPONSAVEL": ""}, STI_LLM_ATIVO=True)
+    def test_exige_responsavel(self):
+        with mock.patch.dict(experimento.TUTORES, TUTORES_COM_LOCAL), self.assertRaises(ImproperlyConfigured):
+            experimento.validar()
+
+
+@override_settings(**AB, STI_LLM_ATIVO=True)
+class ExperimentoTutorTest(TestCase):
+    def setUp(self):
+        TutorLocalFalso.chamadas, TutorLocalFalso.falhar = [], False
+        self.estudante = experimento.aceitar(_aluno("ana"), False)
+        self.estudante.grupo_experimento = "local"
+        self.estudante.save()
+        self.client.force_login(self.estudante.usuario)
+
+    def _perguntar(self, pergunta="o que é fotossíntese?"):
+        claude = mock.Mock(side_effect=AssertionError("o grupo local nunca pode chamar o Claude"))
+        with (
+            mock.patch.dict(experimento.TUTORES, TUTORES_COM_LOCAL),
+            mock.patch("tutorinteligente.agentes.tutor_llm.anthropic.Anthropic", claude),
+            mock.patch.object(Dominio, "consultar_wikipedia", return_value=PAGINA_WIKIPEDIA),
+        ):
+            return self.client.post(reverse("ambiente"), {"pergunta": pergunta})
+
+    def test_grupo_local_responde_e_registra_o_tutor(self):
+        resposta = self._perguntar()
+        self.assertContains(resposta, "Resposta do modelo local.")
+        self.assertNotContains(resposta, "Claude")  # o aluno não sabe o grupo
+        interacao = self.estudante.interacoes.get()
+        self.assertEqual((interacao.tutor, interacao.com_ia), ("local", True))
+        self.assertEqual(interacao.detalhes["modelo"], "local-4b")
+
+    def test_falha_do_local_cai_no_classico_e_nunca_no_claude(self):
+        TutorLocalFalso.falhar = True
+        resposta = self._perguntar()
+        self.assertContains(resposta, "O tutor com IA está indisponível")
+        self.assertEqual(self.estudante.interacoes.get().tutor, "classico")
+
+    def test_historico_comeca_no_sorteio(self):
+        antiga = Conversa.objects.create(estudante=self.estudante)
+        Interacao.objects.create(
+            estudante=self.estudante, pergunta="antes", explicacao="resposta do Claude", com_ia=True, conversa=antiga
+        )
+        Conversa.objects.filter(pk=antiga.pk).update(criada_em=timezone.now() - timedelta(days=1))
+        self._perguntar("primeira depois do sorteio")
+        self.assertEqual(TutorLocalFalso.chamadas[0]["historico"], [])
+
+
+@override_settings(**AB, STI_LLM_ATIVO=True)
+class ExperimentoTelaTest(TestCase):
+    def setUp(self):
+        self.estudante = _aluno("ana")
+        self.client.force_login(self.estudante.usuario)
+
+    def test_aceitar_e_sair(self):
+        pagina = self.client.get(reverse("pesquisa"))
+        self.assertContains(pagina, "Prof. Teste (prof@escola.br)")
+        self.client.post(reverse("pesquisa"), {"decisao": "aceito", "treino": "sim"})
+        self.estudante.refresh_from_db()
+        self.assertEqual(self.estudante.pesquisa_consentimento, Estudante.ACEITOU)
+        self.assertTrue(self.estudante.pesquisa_treino)
+        self.assertContains(self.client.get(reverse("desempenho")), self.estudante.pesquisa_codigo)
+        self.client.post(reverse("pesquisa"), {"decisao": "recuso"})
+        self.estudante.refresh_from_db()
+        self.assertEqual(self.estudante.pesquisa_consentimento, Estudante.RECUSOU)
+        self.assertFalse(self.estudante.pesquisa_treino)
+
+    @override_settings(STI_AB_ATIVO=False)
+    def test_desligado_redireciona(self):
+        self.assertRedirects(self.client.get(reverse("pesquisa")), reverse("ambiente"))
+
+
+@override_settings(**AB)
+class RelatorioABTest(TestCase):
+    def test_exporta_sem_nomes_e_calcula_o_ganho(self):
+        participantes = []
+        for i, grupo in enumerate(["claude", "claude", "local", "local"]):
+            estudante = experimento.aceitar(_aluno(f"Nome{i}"), False)
+            Estudante.objects.filter(pk=estudante.pk).update(grupo_experimento=grupo)
+            Interacao.objects.create(estudante=estudante, pergunta="p", com_ia=True, tutor=grupo, resultado="aprendi")
+            participantes.append(Estudante.objects.get(pk=estudante.pk))
+        experimento.recusar(experimento.aceitar(_aluno("Saiu"), False))
+        _aluno("NuncaAceitou")
+        with _tempfile.TemporaryDirectory() as pasta:
+            prepos = _Path(pasta) / "testes.csv"
+            linhas = [f"{e.pesquisa_codigo},5,{6 + 2 * (e.grupo_experimento == 'local')}" for e in participantes]
+            prepos.write_text("codigo,pre,pos\n" + "\n".join(linhas) + "\n")
+            saida_csv = _Path(pasta) / "alunos.csv"
+            saida = StringIO()
+            call_command("relatorio_ab", prepos=str(prepos), csv=str(saida_csv), stdout=saida)
+            exportado = saida_csv.read_text()
+        self.assertEqual(len(exportado.strip().splitlines()), 5)  # cabeçalho + 4 participantes
+        for nome in ("Nome0", "Saiu", "NuncaAceitou"):
+            self.assertNotIn(nome, exportado)
+        texto = saida.getvalue()
+        self.assertIn("Participantes: 4 alunos", texto)
+        self.assertIn("PRINCIPAL ganho: claude: 1.000 (n=2) | local: 3.000 (n=2)", texto)

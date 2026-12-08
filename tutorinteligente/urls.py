@@ -14,6 +14,7 @@ urlpatterns = [
     path("avaliacao/<int:avaliacao_id>/", views.avaliacao, name="avaliacao"),
     path("desempenho/", views.desempenho, name="desempenho"),
     path("desempenho/apagar/", views.apagar_historico, name="apagar_historico"),
+    path("pesquisa/", views.pesquisa, name="pesquisa"),
     path("como_funciona/", views.como_funciona, name="como_funciona"),
     path("about/", views.sobre, name="sobre"),
     path("entrar/", auth_views.LoginView.as_view(template_name="login.html"), name="entrar"),

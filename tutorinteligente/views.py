@@ -14,7 +14,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from tutorinteligente import conceitos, quiz
+from tutorinteligente import conceitos, experimento, quiz
 from tutorinteligente.agentes.aluno import QI_POR_APRENDIZADO
 from tutorinteligente.agentes.tutor import Tutor
 from tutorinteligente.forms import CadastroForm
@@ -86,6 +86,7 @@ def _chat(request, tutor=None):
         {
             "dados_estudante": tutor.acao("estudante_entrou", request.user),
             "turnos": turnos,
+            "convite_pesquisa": experimento.ativo() and not estudante.pesquisa_consentimento,
         },
     )
 
@@ -355,6 +356,7 @@ def desempenho(request):
             "domina": [c for c in conhecimentos if c.situacao == "domina"],
             "dificuldades": [c for c in conhecimentos if c.situacao == "dificuldade"],
             "estudando": [c for c in conhecimentos if c.situacao == "estudando"],
+            "pesquisa_ativa": experimento.ativo(),
         },
     )
 
@@ -367,6 +369,27 @@ def apagar_historico(request):
     estudante.conhecimentos.all().delete()
     messages.success(request, "Seu histórico e sua memória de estudos foram apagados.")
     return redirect("desempenho")
+
+
+@login_required
+def pesquisa(request):
+    """Termo de consentimento do experimento A/B: aceitar, recusar ou sair."""
+    if not experimento.ativo():
+        return redirect("ambiente")
+    estudante = Tutor().acao("estudante_entrou", request.user)
+    if request.method == "POST":
+        if request.POST.get("decisao") == "aceito":
+            experimento.aceitar(estudante, permite_treino=request.POST.get("treino") == "sim")
+            messages.success(request, "Obrigado! Você está participando da pesquisa.")
+        else:
+            experimento.recusar(estudante)
+            messages.success(request, "Tudo certo: você não participa da pesquisa. O tutor continua igual para você.")
+        return redirect("desempenho")
+    return render(
+        request,
+        "pesquisa.html",
+        {"dados_estudante": estudante, "responsavel": settings.STI_AB_RESPONSAVEL},
+    )
 
 
 def como_funciona(request):

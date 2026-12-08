@@ -48,6 +48,19 @@ class Estudante(models.Model):
         verbose_name="Estado do estudante",
     )
 
+    # Experimento A/B (tutorinteligente/experimento.py).
+    NAO_RESPONDEU, ACEITOU, RECUSOU = "", "sim", "nao"
+    CONSENTIMENTOS = [(NAO_RESPONDEU, "Não respondeu"), (ACEITOU, "Aceitou"), (RECUSOU, "Recusou ou saiu")]
+    pesquisa_consentimento = models.CharField(
+        max_length=3, choices=CONSENTIMENTOS, blank=True, default=NAO_RESPONDEU, verbose_name="Pesquisa"
+    )
+    pesquisa_treino = models.BooleanField(default=False, verbose_name="Permite usar para treino")
+    pesquisa_respondida_em = models.DateTimeField(null=True, blank=True)
+    # Código pseudônimo: liga o relatório aos testes do professor sem usar o nome.
+    pesquisa_codigo = models.CharField(max_length=6, unique=True, null=True, blank=True, editable=False)
+    grupo_experimento = models.CharField(max_length=20, blank=True, editable=False)
+    grupo_atribuido_em = models.DateTimeField(null=True, blank=True, editable=False)
+
     class Meta:
         db_table = "sti_estudante"
         verbose_name = "Estudante"
@@ -247,7 +260,8 @@ class Interacao(models.Model):
 
     estudante = models.ForeignKey(Estudante, on_delete=models.CASCADE, related_name="interacoes")
     pergunta = models.CharField(max_length=500)
-    com_ia = models.BooleanField(default=False)
+    com_ia = models.BooleanField(default=False)  # um modelo de linguagem (Claude ou local) respondeu
+    tutor = models.CharField(max_length=20, blank=True)  # quem respondeu: claude, local ou classico
     nao_entendeu = models.BooleanField(default=False)
     explicacao = models.TextField(blank=True)
     fontes_texto = models.TextField(blank=True)  # textos usados pelo tutor, para gerar a avaliação

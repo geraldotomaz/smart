@@ -10,12 +10,17 @@ import logging
 import anthropic
 from django.conf import settings
 
-from tutorinteligente import conceitos, materiais
+from tutorinteligente import conceitos, experimento, materiais
 from tutorinteligente.agentes.aluno import Aluno
 from tutorinteligente.agentes.dominio import Dominio
 from tutorinteligente.models import Estudante, Estudante_Estado
 
 logger = logging.getLogger(__name__)
+
+
+class TutorIndisponivel(Exception):
+    """Falha de um tutor com IA que não é da API da Anthropic (ex.: o modelo local fora do ar)."""
+
 
 # Quantas trocas anteriores da conversa o tutor recebe como histórico.
 TROCAS_NO_HISTORICO = 6
@@ -31,6 +36,7 @@ class Tutor:
         self.tutor_llm = tutor_llm
         self.classificar = classificar  # função (pergunta, explicacao) -> Conceito; None = padrão
         self.usou_ia = False
+        self.tutor_usado = ""  # claude, local ou classico: quem respondeu de fato
         self.falha_ia = False
         self.erro_ia = None
         self.trechos = []  # modo clássico: páginas dos materiais do aluno
@@ -82,7 +88,12 @@ class Tutor:
         if not pergunta or not pergunta.strip():
             return []
         resposta = self._responder(pergunta, usuario, excluir, nao_entendeu, explicacao_anterior)
-        dados = {"pergunta": pergunta.strip()[:500], "nao_entendeu": nao_entendeu, "com_ia": self.usou_ia}
+        dados = {
+            "pergunta": pergunta.strip()[:500],
+            "nao_entendeu": nao_entendeu,
+            "com_ia": self.usou_ia,
+            "tutor": self.tutor_usado,
+        }
         if self.usou_ia:
             # A mesma extração que o juiz dos evals usa (fica no corretor, que tem hash aprovado).
             from tutorinteligente.avaliacao import textos_das_fontes
@@ -99,6 +110,7 @@ class Tutor:
         """O necessário para mostrar esta resposta de novo no chat."""
         if self.usou_ia:
             return {
+                "modelo": getattr(resposta, "modelo", ""),
                 "fontes": [
                     {"numero": f.numero, "titulo": f.titulo, "url": f.url, "eh_material": f.eh_material}
                     for f in resposta.fontes
@@ -137,12 +149,12 @@ class Tutor:
 
     def _responder(self, pergunta, usuario, excluir, nao_entendeu, explicacao_anterior=""):
         nivel = self.selecionar_nivel(usuario)
+        estudante = self.aluno.acao("informar_dados_estudante", usuario)
+        # No A/B, o grupo do aluno decide o tutor; fora dele, o padrão é o Claude.
+        grupo = experimento.grupo_do(estudante) or "claude"
         if self.tutor_llm is not None or settings.STI_LLM_ATIVO:
             try:
-                from tutorinteligente.agentes.tutor_llm import TutorLLM
-
-                tutor_llm = self.tutor_llm or TutorLLM(dominio=self.dominio)
-                estudante = self.aluno.acao("informar_dados_estudante", usuario)
+                tutor_llm = self.tutor_llm or experimento.criar_tutor(grupo, self.dominio)
                 resposta = tutor_llm.responder(
                     estudante,
                     pergunta,
@@ -154,13 +166,15 @@ class Tutor:
                     ao_evento=self.ao_evento,
                 )
                 self.usou_ia = True
+                self.tutor_usado = grupo
                 return resposta
-            except anthropic.AnthropicError as erro:
-                logger.warning("Tutor com IA indisponível, usando o modo clássico: %r", erro)
+            except (anthropic.AnthropicError, TutorIndisponivel) as erro:
+                # Nunca cai no tutor de outro grupo do A/B: só no modo clássico, e isso fica registrado.
+                logger.warning("Tutor com IA (%s) indisponível, usando o modo clássico: %r", grupo, erro)
                 self.falha_ia = True
                 self.erro_ia = erro
         # Modo clássico: primeiro os materiais do próprio aluno, depois a base e a Wikipedia.
-        estudante = self.aluno.acao("informar_dados_estudante", usuario)
+        self.tutor_usado = experimento.CLASSICO
         if not excluir:
             self.trechos = [
                 {"rotulo": t.rotulo, "texto": t.texto} for t in materiais.buscar(estudante, pergunta, limite=3)

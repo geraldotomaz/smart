@@ -89,6 +89,28 @@ só na sua máquina (o git o ignora) e é lido pelo Django ao iniciar.
   desempenho". `STI_CLASSIFICAR=0` desliga a identificação de conceitos.
 - Se a API falhar, o tutor volta ao modo clássico e avisa na tela.
 
+### Experimento A/B entre tutores (pesquisa)
+
+Para comparar se um tutor ajuda os alunos a aprender mais que outro (por
+exemplo, o Claude contra um modelo aberto), o sistema tem um experimento A/B
+(`tutorinteligente/experimento.py`):
+
+- Só participa quem aceita o termo em `/pesquisa/`. O aluno recebe um código
+  para escrever nos testes do professor, no lugar do nome.
+- O grupo é sorteado uma vez, em blocos equilibrados por escolaridade, e
+  nunca muda. O aluno não sabe em que grupo está.
+- Cada resposta registra o tutor que de fato respondeu. Se o tutor do grupo
+  falhar, a resposta vem do modo clássico, nunca do outro grupo.
+- `python manage.py relatorio_ab --prepos testes.csv --csv alunos.csv` compara
+  os grupos por aluno. O desfecho principal é o ganho entre o pré-teste e o
+  pós-teste do professor (CSV com `codigo,pre,pos`). A exportação não tem nomes.
+
+Ligar: `STI_AB_ATIVO=1`, `STI_AB_GRUPOS=claude,local` e `STI_AB_RESPONSAVEL`
+(quem conduz a pesquisa e o contato). O grupo `local` só pode ser ligado
+quando o adaptador do modelo local existir; até lá, o Django não sobe com ele.
+Pesquisa com alunos pede consentimento dos responsáveis, no caso de menores, e
+pode exigir aprovação de um comitê de ética.
+
 ### Busca semântica nos materiais (opcional)
 
 ```bash

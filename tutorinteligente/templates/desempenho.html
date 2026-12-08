@@ -28,6 +28,17 @@
     </div>
   {% endif %}
 
+  {% if pesquisa_ativa %}
+    <h3>Pesquisa</h3>
+    {% if dados_estudante.pesquisa_consentimento == "sim" %}
+      <p>Você participa da pesquisa. Seu código é <strong>{{ dados_estudante.pesquisa_codigo }}</strong>: use-o
+        nos testes que o professor aplicar (assim seu nome não aparece nos dados).
+        <a href="{% url 'pesquisa' %}">Rever o termo ou sair da pesquisa</a>.</p>
+    {% else %}
+      <p class="muted">Você não participa da pesquisa. <a href="{% url 'pesquisa' %}">Ver o termo</a>.</p>
+    {% endif %}
+  {% endif %}
+
   <h3>Histórico</h3>
   {% if interacoes %}
     <table class="table table-condensed">
