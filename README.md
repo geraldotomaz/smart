@@ -1,213 +1,222 @@
-# smart: Sistema Tutor Inteligente (STI)
+# smart: an Intelligent Tutoring System
 
-Um tutor inteligente baseado em agentes. O aluno faz uma pergunta sobre qualquer
-assunto e o sistema escolhe um conteúdo de acordo com o perfil dele. Se a base
-de conhecimento ainda não tem a resposta, o sistema busca na web, guarda o
-resultado e aprende com o feedback do aluno ("Aprendi" / "Não Aprendi").
+An agent-based tutor. The student asks a question about any subject and the
+system picks content that fits their profile. If the knowledge base doesn't
+have the answer yet, it searches the web, stores the result and learns from
+the student's feedback ("I learned it" / "I didn't learn it").
 
-Este foi o Projeto Final (TCC) do curso de **Sistemas de Informação da
-Universidade Estácio de Sá**, no Rio de Janeiro, em 2013. Treze anos depois,
-o código foi aberto e atualizado para rodar com Python e Django atuais.
+This was the capstone project (TCC) of the **Information Systems program at
+Universidade Estácio de Sá**, in Rio de Janeiro, in 2013. Thirteen years later
+the code was opened and updated to run on current Python and Django, with an
+optional AI tutor.
 
-> **English summary:** an agent-based Intelligent Tutoring System built in 2013 as a
-> Brazilian undergraduate capstone project. The student asks a question; a Tutor agent
-> picks a pedagogical level from the Student model and asks the Domain agent for content,
-> which falls back to Wikipedia and stores the result to grow the knowledge base.
-> Original code is preserved under the `tcc-2013` tag; `main` runs on Python 3 / Django 5.2.
+Related projects: [llm-learning](https://github.com/geraldotomaz/llm-learning),
+an open model fine-tuned to be smart's local tutor, and
+[creator-voice](https://github.com/geraldotomaz/creator-voice).
 
-## Arquitetura
+> The app's interface and the code are in Portuguese (Brazil); the tutor
+> answers in the student's language.
 
-O projeto segue a arquitetura clássica de um STI, com quatro módulos
-implementados como agentes que se comunicam por percepções (`tutor.acao("estudante_perguntou", ...)`):
+## Architecture
 
-![Arquitetura do projeto](docs/img/arquitetura-projeto.png)
+The project follows the classic ITS architecture, with four modules
+implemented as agents that communicate through perceptions
+(`tutor.acao("estudante_perguntou", ...)`):
 
-| Agente | Arquivo | Papel |
+![Project architecture](docs/img/arquitetura-projeto.png)
+
+| Agent | File | Role |
 | --- | --- | --- |
-| **Interface** | `tutorinteligente/views.py` e `templates/` | Recebe a pergunta e o feedback do aluno e exibe a resposta. |
-| **Tutor** | `tutorinteligente/agentes/tutor.py` | Aplica as regras pedagógicas: escolhe o nível do conteúdo pela escolaridade e pelo estado do aluno. |
-| **Aluno** | `tutorinteligente/agentes/aluno.py` | Guarda o modelo do aluno (escolaridade, QI, estado de aprendizagem). |
-| **Domínio** | `tutorinteligente/agentes/dominio.py` | Busca na base de conhecimento. Se não encontrar, consulta a Wikipedia e adiciona o resultado à base. |
+| **Interface** | `tutorinteligente/views.py` and `templates/` | Receives the student's question and feedback and shows the answer. |
+| **Tutor** | `tutorinteligente/agentes/tutor.py` | Applies the pedagogical rules: picks the content level from the student's schooling and learning state. |
+| **Student** | `tutorinteligente/agentes/aluno.py` | Keeps the student model (schooling, IQ, learning state). |
+| **Domain** | `tutorinteligente/agentes/dominio.py` | Searches the knowledge base. If nothing is found, it queries Wikipedia and adds the result to the base. |
 
-Fluxo de uma pergunta:
+How a question flows:
 
-1. O aluno pergunta, por exemplo, "O que é fotossíntese?".
-2. O **Tutor** consulta o **Aluno**. Escolaridade média leva ao nível 1, superior ao nível 2. Se o aluno marcou "Não Aprendi", o Tutor volta ao nível 1 e pede ao Domínio um conteúdo diferente do que já foi mostrado.
-3. O **Domínio** remove artigos, preposições e pontuação da pergunta e procura as palavras-chave na base, sem diferenciar acentos.
-4. Se a base não tem a resposta, o Domínio busca na Wikipedia, cria um novo `Objeto_Ensino` e o devolve. A próxima pergunta sobre o tema é respondida pela base.
-5. O feedback atualiza o estado do aluno e o seu QI.
+1. The student asks, for example, "O que é fotossíntese?" ("What is photosynthesis?").
+2. The **Tutor** asks the **Student** agent. High-school level maps to level 1, college to level 2. If the student clicked "I didn't learn it", the Tutor goes back to level 1 and asks the Domain for content different from what was already shown.
+3. The **Domain** strips articles, prepositions and punctuation from the question and looks up the keywords in the base, ignoring accents.
+4. If the base has no answer, the Domain searches Wikipedia, creates a new `Objeto_Ensino` (teaching object) and returns it. The next question on that topic is answered from the base.
+5. The feedback updates the student's state and IQ.
 
-## Como rodar
+## Running it
 
-Requer Python 3.10 ou mais recente.
+Requires Python 3.10 or newer.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py createsuperuser   # opcional: acesso ao /admin
+python manage.py createsuperuser   # optional: access to /admin
 python manage.py runserver
 ```
 
-Abra http://127.0.0.1:8000, crie uma conta e faça uma pergunta.
+Open http://127.0.0.1:8000, create an account and ask a question.
 
-Em `/admin`, um professor pode cadastrar e editar objetos de ensino, o caso de
-uso "Inserir regras pedagógicas" do TCC.
+In `/admin`, a teacher can create and edit teaching objects, the "insert
+pedagogical rules" use case from the 2013 project.
 
-### Tutor com IA (opcional)
+### AI tutor (optional)
 
-Sem configuração nenhuma, o sistema funciona no modo clássico: base de
-conhecimento + Wikipedia. Com uma credencial da API do Claude, o Agente Tutor
-passa a usar o Claude: ele decide o que pesquisar, explica no nível do aluno,
-cita as fontes e termina com uma pergunta de verificação.
+With no configuration, the system runs in classic mode: knowledge base +
+Wikipedia. With a Claude API credential, the Tutor agent uses Claude: it decides
+what to search for, explains at the student's level, cites its sources and ends
+with a check-for-understanding question.
 
-O modo com IA liga sozinho quando encontra uma credencial:
+AI mode turns on by itself when it finds a credential:
 
 ```bash
-brew install anthropics/tap/ant   # CLI da Anthropic (macOS)
-ant auth login                    # login pelo navegador numa conta do Claude Console
+brew install anthropics/tap/ant   # Anthropic CLI (macOS)
+ant auth login                    # browser sign-in to a Claude Console account
 ```
 
-Ou, com uma chave de API criada em https://platform.claude.com/settings/keys,
-copie `.env.exemplo` para `.env` e preencha `ANTHROPIC_API_KEY`. O `.env` fica
-só na sua máquina (o git o ignora) e é lido pelo Django ao iniciar.
+Or, with an API key created at https://platform.claude.com/settings/keys, copy
+`.env.exemplo` to `.env` and fill in `ANTHROPIC_API_KEY`. The `.env` file stays
+on your machine (git ignores it) and Django reads it at startup.
 
-- `STI_LLM=0` força o modo clássico; `STI_LLM=1` força o modo com IA.
-- `STI_LLM_MODELO` troca o modelo (padrão `claude-opus-5-5`).
-- **Custo:** cada pergunta gera chamadas à API, cobradas na organização do Console.
-- **Privacidade:** a pergunta, a escolaridade e o QI do aluno, os textos
-  encontrados nas buscas e o texto dos materiais que ele enviou são enviados à
-  API da Anthropic. O nome do aluno não é. O texto de cada material enviado
-  também vai à API no momento do envio, para gerar o contexto de busca
-  (desligue com `STI_CONTEXTUALIZAR=0`). Dos materiais, o sistema guarda só o
-  texto (nunca o arquivo), visível apenas para o dono, que pode apagá-lo.
-- **Histórico e memória:** as perguntas, as respostas e as notas ficam no banco
-  local. À API vão a explicação (para gerar a avaliação e identificar o
-  conceito, com o Claude Sonnet e o Haiku) e um resumo da memória ("domina X,
-  tem dificuldade com Y"). O aluno apaga histórico e memória em "Meu
-  desempenho". `STI_CLASSIFICAR=0` desliga a identificação de conceitos.
-- Se a API falhar, o tutor volta ao modo clássico e avisa na tela.
+- `STI_LLM=0` forces classic mode; `STI_LLM=1` forces AI mode.
+- `STI_LLM_MODELO` changes the model (default `claude-opus-5-5`).
+- **Cost:** every question makes API calls, billed to the Console organization.
+- **Privacy:** the question, the student's schooling and IQ, the texts found by
+  searches and the text of materials the student uploaded are sent to the
+  Anthropic API. The student's name is not. Each uploaded material's text is
+  also sent when it is uploaded, to build its search context (turn this off
+  with `STI_CONTEXTUALIZAR=0`). Of the materials, the system keeps only the text
+  (never the file), visible only to its owner, who can delete it.
+- **History and memory:** questions, answers and scores stay in the local
+  database. The API receives the explanation (to generate the quiz and identify
+  the concept, with Claude Sonnet and Haiku) and a memory summary ("knows X,
+  struggles with Y"). Students delete their history and memory in "Meu
+  desempenho" (My progress). `STI_CLASSIFICAR=0` turns off concept
+  identification.
+- If the API fails, the tutor falls back to classic mode and says so on screen.
 
-### Experimento A/B entre tutores (pesquisa)
+### A/B experiment between tutors (research)
 
-Para comparar se um tutor ajuda os alunos a aprender mais que outro (por
-exemplo, o Claude contra um modelo aberto), o sistema tem um experimento A/B
+To compare whether one tutor helps students learn more than another (for
+example, Claude against an open model), the system has an A/B experiment
 (`tutorinteligente/experimento.py`):
 
-- Só participa quem aceita o termo em `/pesquisa/`. O aluno recebe um código
-  para escrever nos testes do professor, no lugar do nome.
-- O grupo é sorteado uma vez, em blocos equilibrados por escolaridade, e
-  nunca muda. O aluno não sabe em que grupo está.
-- Cada resposta registra o tutor que de fato respondeu. Se o tutor do grupo
-  falhar, a resposta vem do modo clássico, nunca do outro grupo.
-- `python manage.py relatorio_ab --prepos testes.csv --csv alunos.csv` compara
-  os grupos por aluno. O desfecho principal é o ganho entre o pré-teste e o
-  pós-teste do professor (CSV com `codigo,pre,pos`). A exportação não tem nomes.
+- Only students who accept the consent form at `/pesquisa/` take part. Each
+  gets a code to write on the teacher's tests instead of their name.
+- The group is drawn once, in blocks balanced by schooling, and never changes.
+  Students don't know their group.
+- Each answer records the tutor that actually answered. If the group's tutor
+  fails, the answer comes from classic mode, never from the other group.
+- `python manage.py relatorio_ab --prepos testes.csv --csv alunos.csv`
+  compares the groups per student. The primary outcome is the gain between the
+  teacher's pre-test and post-test (CSV with `codigo,pre,pos`). The export has
+  no names.
 
-Ligar: `STI_AB_ATIVO=1`, `STI_AB_GRUPOS=claude,local` e `STI_AB_RESPONSAVEL`
-(quem conduz a pesquisa e o contato). O grupo `local` só pode ser ligado
-quando o adaptador do modelo local existir; até lá, o Django não sobe com ele.
-Pesquisa com alunos pede consentimento dos responsáveis, no caso de menores, e
-pode exigir aprovação de um comitê de ética.
+To enable it: `STI_AB_ATIVO=1`, `STI_AB_GRUPOS=claude,local` and
+`STI_AB_RESPONSAVEL` (who runs the study, and a contact). The `local` group can
+only be enabled once the local model's adapter exists; until then, Django
+refuses to start with it. Research with students requires consent from
+parents or guardians for minors and may require ethics committee approval.
 
-### Busca semântica nos materiais (opcional)
+### Semantic search in materials (optional)
 
 ```bash
-pip install -r requirements-busca.txt   # fastembed: embeddings locais, sem chave e sem custo
-python manage.py reindexar_materiais    # baixa o modelo (~240 MB) e indexa o que já existe
+pip install -r requirements-busca.txt   # fastembed: local embeddings, no key and no cost
+python manage.py reindexar_materiais    # downloads the model (~240 MB) and indexes existing materials
 ```
 
-Sem isso, a busca nos materiais usa BM25 (palavras-chave com pesos). Com isso,
-ela também encontra trechos pelo sentido ("como o gelo vira água?" acha o
-trecho sobre fusão). `STI_EMBEDDINGS_MODELO` troca o modelo, por exemplo
-`intfloat/multilingual-e5-large` (2,2 GB, mais preciso); depois rode
-`reindexar_materiais` de novo. O eval da busca é grátis:
+Without this, search in materials uses BM25 (weighted keywords). With it,
+search also finds passages by meaning ("como o gelo vira água?", "how does ice
+turn into water?", finds the passage about melting). `STI_EMBEDDINGS_MODELO`
+changes the model, for example `intfloat/multilingual-e5-large` (2.2 GB, more
+accurate); run `reindexar_materiais` again afterwards. The search eval is free:
 `python manage.py avaliar_busca`.
 
-### Testes e qualidade do código
+### Tests and code quality
 
 ```bash
-python manage.py test          # nunca chamam a API do Claude
+python manage.py test          # never call the Claude API
 ruff check . && ruff format --check .
 ```
 
-O mesmo roda no GitHub Actions (`.github/workflows/ci.yml`) em Python 3.11 a
-3.13, junto com a checagem de migrações, a configuração de produção e o build
-do Docker.
+The same runs on GitHub Actions (`.github/workflows/ci.yml`) on Python 3.11 to
+3.13, along with the migrations check, the production settings check and the
+Docker build.
 
-Avaliação da qualidade das respostas com IA (chama a API e custa): veja
+Evaluating the quality of AI answers (calls the API and costs money): see
 [evals/tutor/README.md](evals/tutor/README.md).
 
-### Docker (produção)
+### Docker (production)
 
 ```bash
-cp .env.exemplo .env    # preencha DJANGO_SECRET_KEY e, para o tutor com IA, ANTHROPIC_API_KEY
+cp .env.exemplo .env    # fill in DJANGO_SECRET_KEY and, for the AI tutor, ANTHROPIC_API_KEY
 docker compose up --build      # http://localhost:8000
-docker compose run --rm web python manage.py createsuperuser   # acesso ao /admin
+docker compose run --rm web python manage.py createsuperuser   # access to /admin
 ```
 
-A imagem roda com gunicorn (threads, por causa do chat em streaming) e
-WhiteNoise para os arquivos estáticos; banco SQLite e modelos de embeddings
-ficam no volume `dados`. `BUSCA_SEMANTICA=1 docker compose up --build` inclui
-o fastembed.
+The image runs gunicorn (threads, because of the streaming chat) and WhiteNoise
+for static files; the SQLite database and embedding models live in the `dados`
+volume. `BUSCA_SEMANTICA=1 docker compose up --build` includes fastembed.
 
-Variáveis de produção: `DJANGO_SECRET_KEY` (obrigatória com `DJANGO_DEBUG=0`),
-`DJANGO_ALLOWED_HOSTS`, e, atrás de HTTPS, `DJANGO_HTTPS=1` e
-`DJANGO_CSRF_TRUSTED_ORIGINS`. O redirecionamento para HTTPS e o HSTS ficam a
-cargo do proxy reverso. Opcionalmente, `STI_USER_AGENT` (a Wikipedia pede um
-User-Agent com contato). O SQLite atende uma turma; para muitos alunos ao mesmo
-tempo, troque por PostgreSQL.
+Production variables: `DJANGO_SECRET_KEY` (required with `DJANGO_DEBUG=0`),
+`DJANGO_ALLOWED_HOSTS` and, behind HTTPS, `DJANGO_HTTPS=1` and
+`DJANGO_CSRF_TRUSTED_ORIGINS`. HTTPS redirects and HSTS are left to the reverse
+proxy. Optionally `STI_USER_AGENT` (Wikipedia asks for a User-Agent with
+contact details). SQLite is enough for one class; for many simultaneous
+students, switch to PostgreSQL.
 
-## O que foi proposto, o que existia em 2013 e o que existe hoje
+## What was proposed, what existed in 2013 and what exists today
 
-| Funcionalidade (TCC de 2013) | 2013 | Hoje |
+| Feature (2013 project) | 2013 | Today |
 | --- | --- | --- |
-| Chat/caixa de pergunta | ✅ | ✅ |
-| Cadastro e login | ✅ via Facebook | ✅ usuário e senha do Django |
-| Tutor que explica no nível do aluno e cita fontes | ❌ | ✅ com o Claude (opcional) |
-| Aluno envia os próprios materiais (PDF, TXT, Markdown) | ❌ | ✅ "Meus materiais", com citação por página |
-| Busca pelo sentido, não só por palavras | ❌ | ✅ híbrida: BM25 + embeddings locais + Contextual Retrieval |
-| Relatório de desempenho e histórico | 📝 planejado | ✅ "Meu desempenho" |
-| Avaliação depois do "Aprendi" | ❌ (+10 de QI) | ✅ perguntas geradas; QI pelos acertos |
-| Memória do aluno e pré-requisitos | ❌ | ✅ grafo de conceitos; revisão do pré-requisito após erro |
-| Conversa com histórico, resposta aparecendo aos poucos | ❌ | ✅ chat com streaming (com IA) |
-| Modelo do aluno (escolaridade, QI, estado) | ✅ | ✅ |
-| Busca na base interna | ✅ busca full-text do MySQL | ✅ palavras-chave com ranqueamento |
-| Busca em base externa | ✅ resultados do Google | ✅ API da Wikipedia |
-| Alimentar a base com o que veio da web | ❌ | ✅ |
-| Feedback "Aprendi" / "Não Aprendi" | ⚠️ parcial | ✅ ajusta o QI e o nível do conteúdo |
-| Questionários e relatório de desempenho | ❌ | ❌ |
-| Lógica fuzzy e redes neurais | ❌ só proposta | ❌ |
-| Pesquisa de satisfação e log de erros | ❌ | ⚠️ falhas de busca vão para o log |
+| Chat / question box | ✅ | ✅ |
+| Sign-up and login | ✅ via Facebook | ✅ Django username and password |
+| Tutor that explains at the student's level and cites sources | ❌ | ✅ with Claude (optional) |
+| Students upload their own materials (PDF, TXT, Markdown) | ❌ | ✅ "Meus materiais", with page-level citations |
+| Search by meaning, not just keywords | ❌ | ✅ hybrid: BM25 + local embeddings + Contextual Retrieval |
+| Progress report and history | 📝 planned | ✅ "Meu desempenho" |
+| Quiz after "I learned it" | ❌ (+10 IQ) | ✅ generated questions; IQ from correct answers |
+| Student memory and prerequisites | ❌ | ✅ concept graph; prerequisite review after a mistake |
+| Conversation with history, answer streaming in | ❌ | ✅ streaming chat (with AI) |
+| Student model (schooling, IQ, state) | ✅ | ✅ |
+| Search in the internal base | ✅ MySQL full-text search | ✅ ranked keyword search |
+| Search in an external base | ✅ Google results | ✅ Wikipedia API |
+| Feed the base with what came from the web | ❌ | ✅ |
+| "I learned it" / "I didn't learn it" feedback | ⚠️ partial | ✅ adjusts IQ and content level |
+| Questionnaires and performance report | ❌ | ❌ |
+| Fuzzy logic and neural networks | ❌ proposal only | ❌ |
+| Satisfaction survey and error log | ❌ | ⚠️ search failures go to the log |
 
-## Histórico
+## History
 
-- A tag **`tcc-2013`** guarda o código original como foi entregue (Python 2,
-  Django 1.5/1.6, login com Facebook via `django-social-auth`). Esse código não
-  roda mais: faltam `settings.py`, `urls.py` e `manage.py`, e as APIs do
-  Facebook e do Google que ele usava mudaram. O único arquivo deixado de fora
-  foi `agentes/gsearch.py`, um módulo de terceiros sem licença definida que
-  não era usado pelo projeto.
-- Para rodar a versão original como era em 2013 (Python 2.7, Django 1.6 e
-  MySQL, via Docker), veja [legado/README.md](legado/README.md).
-- A branch **`main`** é a versão modernizada (Python 3, Django 5.2 LTS, SQLite).
-  Ela mantém a arquitetura de agentes, os modelos e o visual originais (Bootstrap 2).
+- The **`tcc-2013`** tag keeps the original code as it was delivered (Python 2,
+  Django 1.5/1.6, Facebook login via `django-social-auth`). That code no longer
+  runs: `settings.py`, `urls.py` and `manage.py` are missing, and the Facebook
+  and Google APIs it used have changed. The only file left out was
+  `agentes/gsearch.py`, a third-party module with no clear license that the
+  project didn't use.
+- To run the original version as it was in 2013 (Python 2.7, Django 1.6 and
+  MySQL, via Docker), see [legado/README.md](legado/README.md).
+- The **`main`** branch is the modernized version (Python 3, Django 5.2 LTS,
+  SQLite). It keeps the agent architecture, the models and the original look
+  (Bootstrap 2).
 
-## Documentação original
+## Original documentation (Portuguese)
 
-- [Documento de escopo](docs/escopo-2013.md)
-- [Diagrama de classes](docs/img/diagrama-de-classes.png) e [arquitetura detalhada](docs/img/arquitetura-detalhada.png)
+- [Scope document](docs/escopo-2013.md)
+- [Class diagram](docs/img/diagrama-de-classes.png) and [detailed architecture](docs/img/arquitetura-detalhada.png)
+- [Modernization plan](docs/PLANO.md)
 
-Os textos trazidos da Wikipedia são exibidos com link para o artigo e a
-indicação da licença [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br).
+Texts brought from Wikipedia are shown with a link to the article and the
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) license notice.
 
-## Autores
+## Authors
 
 Geraldo Tomaz Antonio da Silva, Kaio Sergio Corrêa da Silva, Marcelo Gonçalves
-Davis e Thiago Sales da Silva. Veja [AUTHORS.md](AUTHORS.md).
+Davis and Thiago Sales da Silva. See [AUTHORS.md](AUTHORS.md).
 
-## Licença
+The AI features use Claude, by Anthropic. This project is not an Anthropic
+product and is not endorsed by Anthropic.
 
-[MIT](LICENSE). As bibliotecas de terceiros em `tutorinteligente/static/`
-mantêm suas próprias licenças; veja [THIRD_PARTY.md](THIRD_PARTY.md).
+## License
+
+[MIT](LICENSE). Third-party libraries in `tutorinteligente/static/` keep their
+own licenses; see [THIRD_PARTY.md](THIRD_PARTY.md).
