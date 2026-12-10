@@ -1,37 +1,34 @@
-# Eval do Tutor com IA
+# AI tutor eval
 
-Mede se as respostas do tutor são boas, para comparar mudanças de prompt, de
-modelo ou de busca. **Chama a API do Claude e custa** (tutor + juiz); por isso
-não roda junto com `python manage.py test`.
+Measures whether the tutor's answers are good, to compare changes in the prompt, the model or search. **It calls
+the Claude API and costs money** (tutor + judge), so it doesn't run with `python manage.py test`.
 
-- `casos.json` / `casos.md`: 20 perguntas (conceitos de várias disciplinas,
-  casos difíceis, fluxo "Não Aprendi" e fora do escopo).
-- Correção (`tutorinteligente/avaliacao.py`):
-  - checagens automáticas: buscou, citou fonte `[n]`, terminou com pergunta, sem Markdown;
-  - juiz (Claude Sonnet 5.5), sim/não: fiel às fontes, nível adequado, correto,
-    mais simples (casos "Não Aprendi"), mantém o papel (fora do escopo);
-  - **aprovado** = passa em todos os critérios que se aplicam à categoria do caso.
+- `cases.json` / `cases.md`: 24 questions in Portuguese (concepts from several subjects, hard cases, the
+  "I didn't learn it" flow, out of scope, and the student's own materials).
+- Grading (`tutor/grading.py`):
+  - automatic checks: searched, cited a source `[n]`, ended with a question, no Markdown;
+  - a judge (Claude Sonnet 5.5), yes/no: faithful to the sources, right level, correct, simpler ("I didn't
+    learn it" cases), stays in role (out of scope);
+  - **approved** = passes every criterion that applies to the case's category.
 
-## Rodar
+## Running it
 
 ```bash
-python manage.py avaliar_tutor --casos bio-01 prem-01 --reps 1   # piloto barato
-python manage.py avaliar_tutor                                   # 20 casos x 2 repetições
+python manage.py eval_tutor --cases bio-01 prem-01 --reps 1   # cheap pilot
+python manage.py eval_tutor                                   # 24 cases x 2 repetitions
 ```
 
-Na primeira vez, ou depois de mudar o executor, o corretor ou os casos, o
-comando pede `--approve-harness`: confira as mudanças e rode com essa opção.
+The first time, or after changing the runner, the grader or the cases, the command asks for
+`--approve-harness`: review the changes and run it with that option.
 
-Cada rodada usa um banco SQLite temporário (a base começa vazia) e consulta a
-Wikipedia de verdade. Os resultados vão para `.claude/hillclimb/tutor/<variante>/`
-(`results.jsonl`, `traces/`, `errors.jsonl`). Uma rodada interrompida continua
-de onde parou. Para comparar uma mudança, rode com `--variant v1`, `v2`...
+Each run uses a temporary SQLite database (the knowledge base starts empty) and queries the real Wikipedia. The
+results go to `.claude/hillclimb/tutor/<variant>/` (`results.jsonl`, `traces/`, `errors.jsonl`). An interrupted
+run continues where it stopped. To compare a change, run it with `--variant v1`, `v2`...
 
-Limitação conhecida: todos os casos e repetições de uma rodada compartilham o
-mesmo banco temporário. A primeira busca de um tema guarda o artigo na base, e
-as seguintes (outra repetição, ou o caso "Não Aprendi" do mesmo tema) podem
-encontrá-lo lá em vez de ir à Wikipedia. Como os casos rodam em paralelo, essa
-ordem varia entre rodadas.
+Known limitation: all the cases and repetitions of a run share the same temporary database. The first search on a
+topic stores the article in the knowledge base, and later ones (another repetition, or the "I didn't learn it"
+case on the same topic) may find it there instead of going to Wikipedia. Since the cases run in parallel, that
+order varies between runs.
 
-Com 20 casos x 2 repetições, a margem de erro da taxa de aprovação fica em
-torno de ±15 pontos percentuais: diferenças menores que isso podem ser ruído.
+With 24 cases x 2 repetitions, the margin of error of the approval rate is around ±15 percentage points:
+smaller differences may be noise.

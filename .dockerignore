@@ -5,7 +5,7 @@
 .env
 *.sqlite3
 staticfiles
-legado
+legacy
 docs
 evals
 **/__pycache__

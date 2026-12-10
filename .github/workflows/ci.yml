@@ -22,17 +22,17 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
 
-  testes:
+  tests:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
-        busca-semantica: [false]
+        semantic-search: [false]
         include:
-          # Uma rodada com o fastembed instalado (os testes usam embeddings falsos: nada é baixado).
+          # One run with fastembed installed (the tests use fake embeddings: nothing is downloaded).
           - python-version: "3.13"
-            busca-semantica: true
+            semantic-search: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -42,16 +42,16 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - run: pip install -r requirements.txt
-      - if: matrix.busca-semantica
-        run: pip install -r requirements-busca.txt
-      - name: Migrações em dia
+      - if: matrix.semantic-search
+        run: pip install -r requirements-search.txt
+      - name: Migrations up to date
         run: python manage.py makemigrations --check --dry-run
-      - name: Testes (nunca chamam a API do Claude)
+      - name: Tests (never call the Claude API)
         run: python manage.py test -v 2
-      - name: Configuração de produção
+      - name: Production settings
         env:
           DJANGO_DEBUG: "0"
-          DJANGO_SECRET_KEY: chave-so-para-o-ci-${{ github.run_id }}-nao-use-em-producao-xxxxxxxxxxxxxxxx
+          DJANGO_SECRET_KEY: ci-only-key-${{ github.run_id }}-do-not-use-in-production-xxxxxxxxxxxxxxxx
         run: python manage.py check --deploy --fail-level ERROR
 
   docker:
@@ -60,4 +60,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build -t tutorinteligente .
+      - run: docker build -t smart .

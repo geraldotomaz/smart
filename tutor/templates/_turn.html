@@ -1,0 +1,49 @@
+{% load static %}
+<div class="turn" id="turn-{{ turn.id }}">
+  <div class="student-bubble">
+    {% if turn.didnt_understand %}I didn't understand. Can you explain it another way?{% else %}{{ turn.question }}{% endif %}
+  </div>
+  {% if turn.with_ai %}
+    <div class="answer well">{{ turn.explanation }}</div>
+    {% if turn.details.sources %}
+      <h5>Sources</h5>
+      <ol>
+        {% for source in turn.details.sources %}
+          <li>
+            {% if source.url %}<a href="{{ source.url }}" target="_blank" rel="noopener">{{ source.title }}</a>{% elif source.is_material %}{{ source.title }} <small class="muted">(your material)</small>{% else %}{{ source.title }} <small class="muted">(smart knowledge base)</small>{% endif %}
+            {% if "wikipedia.org" in source.url %}<small class="muted">(Wikipedia text, license <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>)</small>{% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    {% endif %}
+    {% if turn.details.materials_in_context %}
+      <p><small class="muted">The tutor read your materials ({{ turn.details.materials_in_context }} page{{ turn.details.materials_in_context|pluralize }} or chunk{{ turn.details.materials_in_context|pluralize }}).</small></p>
+    {% endif %}
+    {% if turn.details.searches %}
+      <p><small class="muted">The tutor searched:
+        {% for search in turn.details.searches %}{{ search.label }} "{{ search.query }}" ({{ search.results }} result{{ search.results|pluralize }}){% if not forloop.last %}; {% endif %}{% endfor %}
+      </small></p>
+    {% endif %}
+  {% else %}
+    {% for chunk in turn.details.chunks %}
+      <h4>{{ chunk.label }} <small>(your material)</small></h4>
+      <div class="answer well">{{ chunk.text }}</div>
+    {% endfor %}
+    {% for item in turn.object_list %}
+      <h3>{{ item.title }}</h3>
+      <div class="answer">{{ item.introduction }}</div>
+      {% if item.content %}<div class="answer">{{ item.content }}</div>{% endif %}
+      {% if item.source %}
+        <p><small>Source: <a href="{{ item.source }}" target="_blank" rel="noopener">{{ item.source }}</a>
+          {% if "wikipedia.org" in item.source %}(Wikipedia text, license <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>){% endif %}
+        </small></p>
+      {% endif %}
+    {% empty %}
+      {% if not turn.details.chunks %}<div class="alert">I found no content about "{{ turn.question }}". Try other words.</div>{% endif %}
+    {% endfor %}
+  {% endif %}
+  {% if turn.last and not turn.result and not turn.details.refused %}
+    {% url 'chat_send' as stream_url %}
+    {% include "_feedback.html" with question=turn.question interaction=turn shown_objects=turn.details.objects stream_url=stream_url %}
+  {% endif %}
+</div>

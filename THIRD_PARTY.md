@@ -1,30 +1,27 @@
-# Componentes de terceiros
+# Third-party components
 
-Os arquivos em `tutorinteligente/static/` incluem bibliotecas de terceiros, distribuídas sob
-suas próprias licenças (indicadas no cabeçalho de cada arquivo):
+The files in `tutor/static/` include third-party libraries, distributed under their own licenses (given in each
+file's header):
 
-| Componente | Arquivos | Licença |
+| Component | Files | License |
 | --- | --- | --- |
-| Bootstrap 2.3.2 (Twitter, Inc.) | `tutorinteligente/static/css/bootstrap*.css`, `tutorinteligente/static/js/bootstrap*.js` | Apache-2.0 |
-| Glyphicons Halflings (via Bootstrap) | `tutorinteligente/static/img/glyphicons-halflings*.png` | CC BY 3.0 (incluído no Bootstrap) |
-| jQuery 1.9.1 (jQuery Foundation) | `tutorinteligente/static/js/jquery.js` | MIT |
-| Metro Bootstrap 2.0.4 (Sergey Pimenov) | `tutorinteligente/static/css/metro-bootstrap*.css`, `tutorinteligente/static/less/`, `tutorinteligente/static/js/metro-*.js`, `tutorinteligente/static/fonts/` | MIT |
-| Documentação do Bootstrap (Twitter, Inc.) | `tutorinteligente/static/assets/css/docs.css`, `tutorinteligente/static/assets/js/application.js`, `customizer.js`, `ie8-responsive-file-warning.js`, `raw-files.js` | CC BY 3.0 / Apache-2.0 |
-| Holder 2.1 (Ivan Malopinsky) | `tutorinteligente/static/assets/js/holder.js` | MIT |
-| JSZip (Stuart Knightley) | `tutorinteligente/static/assets/js/jszip.js` | MIT ou GPLv3 |
-| Blob.js / FileSaver (Eli Grey) | `tutorinteligente/static/assets/js/filesaver.js` | MIT/X11 |
-| LESS 1.3.3 (Alexis Sellier) | `tutorinteligente/static/assets/js/less.js` | Apache-2.0 |
-| UglifyJS (via uglifyweb) | `tutorinteligente/static/assets/js/uglify.js` | BSD |
+| Bootstrap 2.3.2 (Twitter, Inc.) | `tutor/static/css/bootstrap*.css`, `tutor/static/js/bootstrap*.js` | Apache-2.0 |
+| Glyphicons Halflings (via Bootstrap) | `tutor/static/img/glyphicons-halflings*.png` | CC BY 3.0 (included in Bootstrap) |
+| jQuery 1.9.1 (jQuery Foundation) | `tutor/static/js/jquery.js` | MIT |
+| Metro Bootstrap 2.0.4 (Sergey Pimenov) | `tutor/static/css/metro-bootstrap*.css`, `tutor/static/less/`, `tutor/static/js/metro-*.js`, `tutor/static/fonts/` | MIT |
+| Bootstrap documentation (Twitter, Inc.) | `tutor/static/assets/css/docs.css`, `tutor/static/assets/js/application.js`, `customizer.js`, `ie8-responsive-file-warning.js`, `raw-files.js` | CC BY 3.0 / Apache-2.0 |
+| Holder 2.1 (Ivan Malopinsky) | `tutor/static/assets/js/holder.js` | MIT |
+| JSZip (Stuart Knightley) | `tutor/static/assets/js/jszip.js` | MIT or GPLv3 |
+| Blob.js / FileSaver (Eli Grey) | `tutor/static/assets/js/filesaver.js` | MIT/X11 |
+| LESS 1.3.3 (Alexis Sellier) | `tutor/static/assets/js/less.js` | Apache-2.0 |
+| UglifyJS (via uglifyweb) | `tutor/static/assets/js/uglify.js` | BSD |
 
-Dependências Python instaladas pelo `requirements.txt` (não incluídas no repositório):
-Django (BSD-3-Clause), anthropic (MIT), pypdf (BSD-3-Clause, leitura dos PDFs
-enviados em "Meus materiais") e whitenoise (MIT, arquivos estáticos). No Docker
-(`requirements-producao.txt`): gunicorn (MIT). Opcionais (`requirements-busca.txt`): fastembed
-(Apache-2.0) e onnxruntime (MIT). O modelo de embeddings padrão,
-paraphrase-multilingual-MiniLM-L12-v2 (Apache-2.0), não faz parte do
-repositório: é baixado do Hugging Face no primeiro uso.
+Python dependencies installed by `requirements.txt` (not included in the repository): Django (BSD-3-Clause),
+anthropic (MIT), pypdf (BSD-3-Clause, reading the PDFs uploaded in "My materials") and whitenoise (MIT, static
+files). In Docker (`requirements-production.txt`): gunicorn (MIT). Optional (`requirements-search.txt`):
+fastembed (Apache-2.0) and onnxruntime (MIT). The default embeddings model, paraphrase-multilingual-MiniLM-L12-v2
+(Apache-2.0), is not part of the repository: it is downloaded from Hugging Face on first use.
 
-Alguns ícones em `tutorinteligente/static/img/` (por exemplo `facebook-button.png` e os ícones
-de cérebro, curtida e interrogação) foram obtidos na época e sua origem não foi
-registrada. Se você é autor de algum deles e deseja crédito ou remoção, abra
-uma issue.
+Some icons in `tutor/static/img/` (for example `facebook-button.png` and the brain, like and question-mark icons)
+were obtained at the time and their origin was not recorded. If you made one of them and want credit or removal,
+open an issue.

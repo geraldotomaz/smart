@@ -9,26 +9,26 @@ venv/
 /staticfiles/
 .env
 
-# Editores / SO
+# Editors / OS
 *.swp
 .DS_Store
 .idea/
 .vscode/
 
-# Código de terceiros sem licença confirmada (não usado pelo projeto)
-tutorinteligente/agentes/gsearch.py
+# Third-party code without a confirmed license (not used by the project)
+tutor/agents/gsearch.py
 
-# Evals: saídas geradas (o relatório é reconstruído a partir dos resultados)
+# Evals: generated outputs (the report is rebuilt from the results)
 .claude/hillclimb/**/traces/
 .claude/hillclimb/**/report.html
 .claude/hillclimb/**/state.json
 .claude/hillclimb/**/trajectory/
 
-# Modelos de embeddings baixados pelo fastembed
+# Embedding models downloaded by fastembed
 .cache/
 
-# Monografia de 2013: fica só local, não vai para o repositório
+# The 2013 thesis: kept locally only, not in the repository
 docs/monografia-2013.md
 
-# Resultados dos evals: ficam só locais (cada rodada gera os seus)
+# Eval results: kept locally only (each run produces its own)
 .claude/

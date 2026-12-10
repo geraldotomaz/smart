@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+<div class="container">
+  <div class="row">
+    <div class="span3">
+      <div class="row">
+        <div class="span1"><img src="{% static 'img/professor.png' %}" width="60" alt=""></div>
+        <div class="span2"><label><b>{{ student.name }}</b></label></div>
+      </div>
+      <div class="row">&nbsp;</div>
+      <div class="row">
+        <div class="span1"><img src="{% static 'img/brain-iq-icon.png' %}" height="50" width="50" alt=""></div>
+        <div class="span1">
+          <label><b>IQ</b></label>
+          <label>{{ student.iq }}</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="span9">
+      <div class="row">
+        <div class="span9">
+          <form class="form-search" action="{% url 'home' %}" method="post">
+            {% csrf_token %}
+            <input type="text" name="question" class="span7" value="{{ question|default:'' }}" placeholder="What do you want to learn today?" autofocus>
+            <button type="submit" class="btn btn-inverse">Ask</button>
+          </form>
+        </div>
+      </div>
+
+      {% for message in messages %}
+        <div class="alert{% if message.tags == 'success' %} alert-success{% elif message.tags == 'info' %} alert-info{% endif %}">{{ message }}</div>
+      {% endfor %}
+
+      <div class="row">
+        <div class="span8" style="overflow: auto">
+          {% if answer.is_ai %}
+            <div class="answer well">{{ answer.explanation }}</div>
+            {% if answer.sources %}
+              <h4>Sources</h4>
+              <ol>
+                {% for source in answer.sources %}
+                  <li>
+                    {% if source.url %}<a href="{{ source.url }}" target="_blank" rel="noopener">{{ source.title }}</a>{% elif source.is_material %}{{ source.title }} <small class="muted">(your material)</small>{% else %}{{ source.title }} <small class="muted">(smart knowledge base)</small>{% endif %}
+                    {% if "wikipedia.org" in source.url %}<small class="muted">(Wikipedia text, license <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>)</small>{% endif %}
+                  </li>
+                {% endfor %}
+              </ol>
+            {% endif %}
+            {% if answer.materials_in_context %}
+              <p><small class="muted">The tutor read your materials ({{ answer.materials_in_context }} page{{ answer.materials_in_context|pluralize }} or chunk{{ answer.materials_in_context|pluralize }}).</small></p>
+            {% endif %}
+            {% if answer.searches %}
+              <p><small class="muted">The tutor searched:
+                {% for search in answer.searches %}{{ search.label }} "{{ search.query }}" ({{ search.results }} result{{ search.results|pluralize }}){% if not forloop.last %}; {% endif %}{% endfor %}
+              </small></p>
+            {% endif %}
+            {% if not answer.refused %}{% include "_feedback.html" %}{% endif %}
+          {% else %}
+          {% if chunks %}
+            <h2>In your materials</h2>
+            {% for chunk in chunks %}
+              <h4>{{ chunk.label }}</h4>
+              <div class="answer well">{{ chunk.text }}</div>
+            {% endfor %}
+          {% endif %}
+          {% for item in answer %}
+            <h2>{{ item.title }}</h2>
+
+            <h3>Introduction</h3>
+            <div class="answer">{{ item.introduction }}</div>
+
+            {% if item.content %}
+              <h3>Content</h3>
+              <div class="answer">{{ item.content }}</div>
+            {% endif %}
+
+            {% if item.source %}
+              <p><small>Source: <a href="{{ item.source }}" target="_blank" rel="noopener">{{ item.source }}</a>
+                {% if "wikipedia.org" in item.source %}(Wikipedia text, license <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>){% endif %}
+              </small></p>
+            {% endif %}
+
+            {% include "_feedback.html" %}
+          {% empty %}
+            {% if question and not chunks %}
+              <div class="alert">I found no {% if seen_objects %}other {% endif %}content about "{{ question }}". Try other words.</div>
+            {% endif %}
+          {% endfor %}
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

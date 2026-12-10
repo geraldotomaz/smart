@@ -1,0 +1,23 @@
+{% load static %}
+<div class="row turn-feedback" style="text-align: center; margin-top: 20px; margin-bottom: 40px;">
+  <div class="span8" style="background-color:#4194BB; padding: 10px 0; color:#FFFFFF">
+    <form action="{% url 'learned' %}" method="post" style="display:inline-block; margin: 0 20px;">
+      {% csrf_token %}
+      {% if interaction %}<input type="hidden" name="interaction" value="{{ interaction.id }}">{% endif %}
+      <button type="submit" class="feedback">
+        <img src="{% static 'img/learned-icon.png' %}" height="25" width="25" alt=""><h6>I learned it</h6>
+      </button>
+    </form>
+    <form action="{% url 'didnt_learn' %}" method="post" style="display:inline-block; margin: 0 20px;"{% if stream_url %} data-stream="{{ stream_url }}"{% endif %}>
+      {% csrf_token %}
+      {% if stream_url %}<input type="hidden" name="didnt_understand" value="1">{% endif %}
+      <input type="hidden" name="question" value="{{ question }}">
+      {% if interaction %}<input type="hidden" name="interaction" value="{{ interaction.id }}">{% endif %}
+      {% for id in seen_objects %}<input type="hidden" name="seen_object" value="{{ id }}">{% endfor %}
+      {% for id in shown_objects %}<input type="hidden" name="seen_object" value="{{ id }}">{% endfor %}
+      <button type="submit" class="feedback">
+        <img src="{% static 'img/didnt-learn-icon.png' %}" height="25" width="25" alt=""><h6>I didn't learn it</h6>
+      </button>
+    </form>
+  </div>
+</div>

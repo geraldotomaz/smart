@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container">
+  <h2>Invitation to the study</h2>
+
+  <p>We are studying which version of the tutor helps students learn more. There are two versions of the AI
+    tutor. If you accept, the system draws one of them for you, and it will always be the same one. You won't know
+    which one is yours, and that's on purpose: it keeps the comparison fair. Both versions follow the same teaching
+    rules. One uses Claude, by Anthropic; the other uses an open model trained in this project.</p>
+
+  <h3>What happens if you take part</h3>
+  <ul>
+    <li>You use the tutor as usual. Nothing changes in what you can do.</li>
+    <li>We keep, as we already do, your questions, the tutor's answers, the "I learned it" and "I didn't learn it"
+      clicks and the quiz scores. In the study, this data is linked to a <strong>code</strong> (in "My progress"),
+      never to your name.</li>
+    <li>Your teacher may give tests before and after the study period. On them you write your code, not your
+      name.</li>
+    <li>Results are only published in aggregate form (each group's averages), without identifying anyone.</li>
+  </ul>
+
+  <h3>Where the data goes</h3>
+  <p>In both versions, parts of what you write are sent to the Anthropic API (Claude): to generate the quiz
+    questions, to identify the topic of the question and, when you upload a material, to organize search. In the
+    Claude version, the explanation is also generated there. In the open-model version, the explanation is
+    generated on the school's server. Your name is never sent.</p>
+
+  <h3>Your rights</h3>
+  <ul>
+    <li>Taking part is voluntary. If you don't accept, the tutor keeps working for you, and you are not in the
+      study.</li>
+    <li>You can leave whenever you want, on this same page. When you leave, your data stops being part of the
+      analysis.</li>
+    <li>If you are under 18, only accept if your parent or guardian has authorized it. Your teacher handles that
+      authorization.</li>
+  </ul>
+
+  <p><strong>Person responsible for the study:</strong> {{ contact }}</p>
+
+  <form method="post" class="well">
+    {% csrf_token %}
+    <label class="checkbox">
+      <input type="checkbox" name="training" value="yes" {% if student.research_training_ok %}checked{% endif %}>
+      Optional: I allow my conversations, without my name and without personal data, to be used to train this
+      project's open tutoring model, which is free and non-commercial.
+    </label>
+    {% if student.research_consent == "yes" %}
+      <p>You are already taking part (code <strong>{{ student.research_code }}</strong>).</p>
+      <button type="submit" name="decision" value="accept" class="btn">Save the training option</button>
+      <button type="submit" name="decision" value="decline" class="btn btn-danger">Leave the study</button>
+    {% else %}
+      <button type="submit" name="decision" value="accept" class="btn btn-primary">I agree to take part</button>
+      <button type="submit" name="decision" value="decline" class="btn">I don't want to take part</button>
+    {% endif %}
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,5 @@
+# Optional: local semantic search in the materials (phase 3). Without this, search uses BM25 only.
+# The embeddings model (~240 MB) is downloaded from Hugging Face on first use,
+# into .cache/fastembed/ (or run: python manage.py reindex_materials).
+-r requirements.txt
+fastembed>=0.7,<1

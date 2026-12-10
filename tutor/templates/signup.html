@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block title %}Sign up - Intelligent Tutor{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="row">
+    <div class="span6 offset3">
+      <form method="post" class="well">
+        {% csrf_token %}
+        <h3>Create an account</h3>
+        {% for field in form %}
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% for error in field.errors %}<div class="text-error">{{ error }}</div>{% endfor %}
+        {% endfor %}
+        {% for error in form.non_field_errors %}<div class="alert alert-error">{{ error }}</div>{% endfor %}
+        <div><button class="btn btn-primary" type="submit">Sign up</button></div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

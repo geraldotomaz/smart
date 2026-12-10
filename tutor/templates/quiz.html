@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container">
+  <h2>Check what you learned</h2>
+  <p class="muted">About: "{{ interaction.question }}"{% if interaction.concept %} ({{ interaction.concept }}){% endif %}</p>
+
+  {% if not quiz.answered_at %}
+    <p>Answer the questions below. Each right answer is worth {{ iq_per_correct|default:5 }} IQ points.</p>
+    <form action="{% url 'quiz' quiz.id %}" method="post">
+      {% csrf_token %}
+      {% for question in quiz.questions %}
+        {% with q=forloop.counter0 %}
+        <div class="well">
+          <p><b>{{ forloop.counter }}. {{ question.stem }}</b></p>
+          {% for option in question.options %}
+            <label class="radio"><input type="radio" name="q{{ q }}" value="{{ forloop.counter0 }}" required> {{ option }}</label>
+          {% endfor %}
+        </div>
+        {% endwith %}
+      {% endfor %}
+      <button type="submit" class="btn btn-inverse">Submit answers</button>
+    </form>
+  {% else %}
+    <div class="alert {% if quiz.correct == quiz.questions|length %}alert-success{% else %}alert-info{% endif %}">
+      You got {{ quiz.correct }} of {{ quiz.questions|length }} right and earned {{ quiz.iq_gained }} IQ points.
+    </div>
+    {% for d in details %}
+      <div class="well">
+        <p><b>{{ forloop.counter }}. {{ d.stem }}</b></p>
+        {% for option in d.options %}
+          <p>{% if forloop.counter0 == d.correct %}✅{% elif forloop.counter0 == d.choice %}❌{% else %}&nbsp;&nbsp;&nbsp;&nbsp;{% endif %} {{ option }}</p>
+        {% endfor %}
+        {% if d.explanation %}<p class="muted">{{ d.explanation }}</p>{% endif %}
+      </div>
+    {% endfor %}
+    {% if review %}
+      <div class="alert">
+        <p>Before moving on, it's worth reviewing what comes before this topic:</p>
+        {% for requirement in review %}
+          <form action="{% url 'home' %}" method="post" style="display:inline">
+            {% csrf_token %}
+            <input type="hidden" name="question" value="What is {{ requirement }}?">
+            <button type="submit" class="btn">Study: {{ requirement }}</button>
+          </form>
+        {% endfor %}
+      </div>
+    {% endif %}
+    <a class="btn btn-inverse" href="{% url 'home' %}">Ask another question</a>
+  {% endif %}
+</div>
+{% endblock %}

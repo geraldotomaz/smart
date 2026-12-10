@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container">
+  <h2>My progress</h2>
+  {% for message in messages %}
+    <div class="alert{% if message.tags == 'success' %} alert-success{% endif %}">{{ message }}</div>
+  {% endfor %}
+
+  <div class="row">
+    <div class="span3 well"><h4>IQ</h4><p class="lead">{{ student.iq }}</p></div>
+    <div class="span3 well"><h4>Questions</h4><p class="lead">{{ total }}</p>
+      <small>{{ learned }} learned · {{ not_learned }} not learned</small></div>
+    <div class="span3 well"><h4>Quizzes</h4>
+      <p class="lead">{% if questions %}{{ correct }} of {{ questions }}{% else %}-{% endif %}</p>
+      <small>right answers in the check questions</small></div>
+  </div>
+
+  {% if mastered or struggling or studying %}
+    <h3>Concepts</h3>
+    <div class="row">
+      <div class="span4"><h4>Mastered</h4>
+        <ul>{% for k in mastered %}<li>{{ k.concept }}</li>{% empty %}<li class="muted">none yet</li>{% endfor %}</ul></div>
+      <div class="span4"><h4>Struggling</h4>
+        <ul>{% for k in struggling %}<li>{{ k.concept }}{% for r in k.concept.prerequisites.all %}{% if forloop.first %} <small class="muted">(review: {% endif %}{{ r }}{% if forloop.last %}){% else %}, {% endif %}</small>{% endfor %}</li>{% empty %}<li class="muted">none</li>{% endfor %}</ul></div>
+      <div class="span4"><h4>Studying</h4>
+        <ul>{% for k in studying %}<li>{{ k.concept }}</li>{% empty %}<li class="muted">-</li>{% endfor %}</ul></div>
+    </div>
+  {% endif %}
+
+  {% if research_enabled %}
+    <h3>Research</h3>
+    {% if student.research_consent == "yes" %}
+      <p>You are taking part in the study. Your code is <strong>{{ student.research_code }}</strong>: use it
+        on the tests your teacher gives (so your name doesn't appear in the data).
+        <a href="{% url 'research' %}">Review the form or leave the study</a>.</p>
+    {% else %}
+      <p class="muted">You are not taking part in the study. <a href="{% url 'research' %}">See the form</a>.</p>
+    {% endif %}
+  {% endif %}
+
+  <h3>History</h3>
+  {% if interactions %}
+    <table class="table table-condensed">
+      <thead><tr><th>Date</th><th>Question</th><th>Concept</th><th>Result</th><th>Quiz</th></tr></thead>
+      <tbody>
+        {% for i in interactions %}
+          <tr>
+            <td>{{ i.created_at|date:"Y-m-d H:i" }}</td>
+            <td>{{ i.question }}{% if i.didnt_understand %} <small class="muted">(new explanation)</small>{% endif %}</td>
+            <td>{{ i.concept|default:"" }}</td>
+            <td>{{ i.get_result_display }}</td>
+            <td>{% if i.quiz.answered_at %}{{ i.quiz.correct }}/{{ i.quiz.questions|length }}{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if total > 50 %}<p class="muted">Showing the 50 most recent of {{ total }}.</p>{% endif %}
+    <form action="{% url 'delete_history' %}" method="post">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-small">Delete my history and my study memory</button>
+      <small class="muted">Your IQ and materials stay.</small>
+    </form>
+  {% else %}
+    <p class="muted">You haven't asked any questions yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

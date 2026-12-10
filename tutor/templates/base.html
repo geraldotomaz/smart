@@ -1,0 +1,67 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>{% block title %}smart - Intelligent Tutor{% endblock %}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link href="{% static 'css/bootstrap.css' %}" rel="stylesheet">
+    <link href="{% static 'css/style.css' %}" rel="stylesheet">
+    <link href="{% static 'css/bootstrap-responsive.css' %}" rel="stylesheet">
+    <link rel="icon" href="{% static 'img/smart-icon.png' %}">
+    <style>
+      body { padding-top: 60px; }
+      a.feedback, a.feedback:hover, button.feedback { color: #FFFFFF; text-decoration: none; }
+      button.feedback { background: none; border: 0; }
+      .navbar form { margin: 0; }
+      .answer { white-space: pre-line; }
+      .student-bubble { background: #E8F1F6; border-radius: 6px; padding: 8px 12px; margin: 16px 0 8px 120px; }
+      .turn + .turn { border-top: 1px solid #EEE; }
+      .tutor-status { color: #888; font-style: italic; }
+    </style>
+    {% block style %}{% endblock %}
+  </head>
+  <body {% block body_attrs %}{% endblock %}>
+    <div class="navbar navbar-inverse navbar-fixed-top">
+      <div class="navbar-inner">
+        <div class="container">
+          <button type="button" class="btn btn-navbar" data-toggle="collapse" data-target=".nav-collapse">
+            <span class="icon-bar"></span>
+            <span class="icon-bar"></span>
+            <span class="icon-bar"></span>
+          </button>
+          <a class="brand" href="{% url 'home' %}"><img src="{% static 'img/smart-icon.png' %}" height="20" width="20" alt=""> smart</a>
+          <div class="nav-collapse collapse">
+            {% with url=request.resolver_match.url_name %}
+            <ul class="nav">
+              <li {% if url == 'home' %}class="active"{% endif %}><a href="{% url 'home' %}">Home</a></li>
+              {% if user.is_authenticated %}<li {% if url == 'progress' %}class="active"{% endif %}><a href="{% url 'progress' %}">My progress</a></li>{% endif %}
+              {% if user.is_authenticated %}<li {% if url == 'my_materials' %}class="active"{% endif %}><a href="{% url 'my_materials' %}">My materials</a></li>{% endif %}
+              <li {% if url == 'how_it_works' %}class="active"{% endif %}><a href="{% url 'how_it_works' %}">How it works</a></li>
+              <li {% if url == 'about' %}class="active"{% endif %}><a href="{% url 'about' %}">About</a></li>
+            </ul>
+            {% endwith %}
+            <ul class="nav pull-right">
+              {% if user.is_authenticated %}
+                <li>
+                  <form action="{% url 'logout' %}" method="post" class="navbar-form">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-small">Log out</button>
+                  </form>
+                </li>
+              {% else %}
+                <li><a href="{% url 'login' %}">Log in</a></li>
+                <li><a href="{% url 'signup' %}">Sign up</a></li>
+              {% endif %}
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {% block content %}{% endblock %}
+
+    <script src="{% static 'js/jquery.js' %}"></script>
+    <script src="{% static 'js/bootstrap.js' %}"></script>
+    {% block scripts %}{% endblock %}
+  </body>
+</html>

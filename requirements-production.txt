@@ -1,0 +1,3 @@
+# Production server (used by Docker). Threads: the chat streams long answers.
+-r requirements.txt
+gunicorn>=23,<24

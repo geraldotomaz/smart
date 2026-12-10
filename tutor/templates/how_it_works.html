@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}smart - How it works{% endblock %}
+{% block style %}<style>body { background-color: #EFFBF2; }</style>{% endblock %}
+
+{% block content %}
+<div class="row-fluid">
+      <div class="span12" style="background-color:#40BD65; padding: 10px; color:#FFFFFF">
+        <div class="span11">
+          <h1>How it works</h1>
+        </div>
+      </div>
+
+    <div class="container-learn-more">
+      <div class="row-fluid">
+       <div id="slideshow">
+        <div id="slidesContainer">
+          <div class="slide">
+            <h2>Asking the Question</h2>
+            <p><img src="{% static 'img/learn-more-img.png' %}" height="500px" width="350px" /></p><b>Hello, student: this is where your interaction with the system begins. In the box at the top of the screen you can clear up your doubts. Ask whatever you want and we will bring content that answers it. You can also follow your progress through your IQ, on the left side of the screen.</b></p>
+          </div>
+          <div class="slide">
+            <h2>Collaborative Learning</h2>
+            <p><img src="{% static 'img/learn-more-img.png' %}" height="500px" width="350px" /></p><b>Your feedback matters a lot! At the end of each question it is available so you can rate the content shown and whether it cleared up your doubt; this feedback helps improve the content shown.</b></p>
+
+          </div>
+          <div class="slide">
+            <h2><b>Raising your IQ!</b></h2>
+            <p><img src="{% static 'img/learn-more-img.png' %}" height="500px" width="350px" /><b>Each time you say you learned some content, you earn IQ points. When you don't, the tutor looks for another, simpler explanation. Let's get started!</b></p>
+            <button type="button" class="btn btn-success span4" onclick="location.href='{% url 'home' %}'">Ask</button>
+          </div>
+
+      </div>
+    </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/slider.js' %}"></script>
+{% endblock %}

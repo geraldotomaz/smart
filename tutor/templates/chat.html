@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+{% if research_invite %}
+  <div class="container"><div class="alert alert-info">
+    Invitation: we are studying how the tutor helps students learn.
+    <a href="{% url 'research' %}">Learn more and decide whether to take part</a>.
+  </div></div>
+{% endif %}
+<div class="container">
+  <div class="row">
+    <div class="span3">
+      <div class="row">
+        <div class="span1"><img src="{% static 'img/professor.png' %}" width="60" alt=""></div>
+        <div class="span2"><label><b>{{ student.name }}</b></label></div>
+      </div>
+      <div class="row">&nbsp;</div>
+      <div class="row">
+        <div class="span1"><img src="{% static 'img/brain-iq-icon.png' %}" height="50" width="50" alt=""></div>
+        <div class="span1"><label><b>IQ</b></label><label>{{ student.iq }}</label></div>
+      </div>
+      <div class="row">&nbsp;</div>
+      {% if turns %}
+        <form action="{% url 'chat_new' %}" method="post">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-small">New conversation</button>
+        </form>
+      {% endif %}
+    </div>
+
+    <div class="span9">
+      {% for message in messages %}
+        <div class="alert{% if message.tags == 'success' %} alert-success{% elif message.tags == 'info' %} alert-info{% endif %}">{{ message }}</div>
+      {% endfor %}
+
+      <div id="chat" class="span8" style="margin-left: 0">
+        {% for turn in turns %}
+          {% include "_turn.html" %}
+        {% empty %}
+          <p class="muted" id="chat-empty">Ask whatever you want to learn. Then you can keep the
+            conversation going: "explain it again", "give me an example", "what if...?".</p>
+        {% endfor %}
+      </div>
+
+      <div class="row">
+        <div class="span9">
+          <form id="question-form" class="form-search" action="{% url 'home' %}" method="post" data-stream="{% url 'chat_send' %}">
+            {% csrf_token %}
+            <input type="text" name="question" class="span7" placeholder="{% if turns %}Continue the conversation or ask something else{% else %}What do you want to learn today?{% endif %}" autofocus required maxlength="500">
+            <button type="submit" class="btn btn-inverse">Ask</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="{% static 'js/chat.js' %}"></script>
+{% endblock %}

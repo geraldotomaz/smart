@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container">
+  <h2>My materials</h2>
+  <p>Upload your handouts, summaries or slides. The tutor uses these files as its
+    first source when you ask, and cites the page each piece of information came from.</p>
+
+  {% for message in messages %}
+    <div class="alert{% if message.tags == 'success' %} alert-success{% endif %}">{{ message }}</div>
+  {% endfor %}
+
+  <form class="well" action="{% url 'my_materials' %}" method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <input type="file" name="file" accept=".pdf,.txt,.md,.markdown" required>
+    <button type="submit" class="btn btn-inverse">Upload</button>
+    <p><small class="muted">
+      PDF (with selectable text), TXT or Markdown; up to {{ max_mb }} MB and {{ max_pages }} pages per
+      file, and up to {{ max_files }} files.
+      Only you can see your materials. We keep only the text, not the file.
+      {% if ai_enabled %}With the AI tutor on, the file's text is sent to Claude (Anthropic) on upload, to
+      organize search, and, when you ask, to the AI tutor, to put the explanation together.{% endif %}
+    </small></p>
+  </form>
+
+  {% if materials %}
+    <table class="table">
+      <thead><tr><th>File</th><th>Size</th><th>Uploaded</th><th></th></tr></thead>
+      <tbody>
+        {% for material in materials %}
+          <tr>
+            <td>{{ material.file_name }}</td>
+            <td>{{ material.pages.count }} {% if material.kind == "pdf" %}page{{ material.pages.count|pluralize }}{% else %}chunk{{ material.pages.count|pluralize }}{% endif %}</td>
+            <td>{{ material.created_at|date:"Y-m-d H:i" }}</td>
+            <td>
+              <form action="{% url 'delete_material' material.id %}" method="post" style="margin: 0">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-small">Delete</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">You haven't uploaded any material yet.</p>
+  {% endif %}
+</div>
+{% endblock %}
